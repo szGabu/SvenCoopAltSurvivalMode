@@ -8,10 +8,6 @@
 #pragma semicolon   1
 #pragma dynamic     32768
 
-//RequestFrame does not work properly (https://github.com/alliedmodders/amxmodx/issues/1039) 
-//This is the next best thing, do not blame me
-#define TECHNICAL_IMMEDIATE    			0.1
-
 //tasks
 #define TASKID_ENABLESURVIVAL			878749
 #define TASKID_INITIALREINFORCEMENTS 	485879
@@ -56,17 +52,6 @@
 /* Private Data - Update might be required when new version comes. */
 #define m_pPlayer 						420
 #define g_iUnixDiff 					16
-
-#if AMXX_VERSION_NUM < 183
-#define MAX_PLAYERS                 	32
-#define MAX_NAME_LENGTH             	32
-#define MaxClients                  	get_maxplayers()
-#define __BINARY__                  	"svencoop_altsurvival.amxx"
-#define get_pcvar_bool(%1) 	        	(get_pcvar_num(%1) == 1)
-#define set_pcvar_bool(%1) 	        	set_pcvar_num(%1)
-#define find_player_ex(%1)				(find_player(%1))
-#define FindPlayer_MatchUserId			"k"
-#endif
 
 #define IsValidUserIndex(%1)            (1 <= (%1) <= MaxClients)
 
@@ -251,20 +236,6 @@ public plugin_init()
 
 	register_plugin(PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_AUTHOR);
 
-	#if AMXX_VERSION_NUM < 183
-	g_cvarPluginEnabled = register_cvar("amx_survival_enabled", "1");
-	g_cvarSurvivalMode = register_cvar("amx_survival_mode", "2");
-	g_cvarSurvivalMinPlayers = register_cvar("amx_survival_min_players", "2");
-	g_cvarSurvivalStartDelay = register_cvar("amx_survival_start_delay", "30");
-	g_cvarSurvivalActSpawn = register_cvar("amx_survival_activation_spawn", "1");
-	g_cvarTimerMode = register_cvar("amx_survival_timer_mode", "1");
-	g_cvarTimerAdvance = register_cvar("amx_survival_timer_advance", "10.0");
-	g_cvarWaveMode = register_cvar("amx_survival_wave_mode", "1");
-	g_cvarWaveExpMinTime = register_cvar("amx_survival_wave_exponential_min_value", "1");
-	g_cvarWaveTime = register_cvar("amx_survival_wave_time", "25");
-	g_cvarSpawnProtectTime = register_cvar("amx_survival_sp", "2");
-	g_cvarSpawnProtectShellThick = register_cvar("amx_survival_sp_shell_thick", "25");
-	#else
 	g_cvarPluginEnabled = create_cvar("amx_survival_enabled", "1", FCVAR_NONE, "Enables the plugin");
 	g_cvarSurvivalMode = create_cvar("amx_survival_mode", "2", FCVAR_NONE, "Determines the mode of survival mode. 0 = Completely disable survival. 1 = Survival enabled, no respawns. 2 = Survival enabled, timer based.");
 	g_cvarSurvivalMinPlayers = create_cvar("amx_survival_min_players", "2", FCVAR_NONE, "Mininum amount of players to enable survival mode. Lowest possible value is 1, to always enable survival mode.");
@@ -277,7 +248,6 @@ public plugin_init()
 	g_cvarWaveTime = create_cvar("amx_survival_wave_time", "25", FCVAR_NONE, "Time to wait before next spawn wave");
 	g_cvarSpawnProtectTime = create_cvar("amx_survival_sp", "2", FCVAR_NONE, "Determines spawn protection. How much time players should be protected. 0 to disable spawn protection");
 	g_cvarSpawnProtectShellThick = create_cvar("amx_survival_sp_shell_thick", "25", FCVAR_NONE, "If players are under the spawn protection effect, how thick should be the visible shield. 0 to disable shield.");
-	#endif
 
 	AutoExecConfig();
 
@@ -359,6 +329,37 @@ public DisableNativeSurvival()
 	set_pcvar_num(g_cvarNativeSurvStartOn, 0);
 	set_pcvar_num(g_cvarNativeSurvSupported, 0);
 	set_pcvar_num(g_cvarNativeSurvVoteAllow, 0);
+
+	set_pcvar_bounds(g_cvarNativeSurvMinPlayers, CvarBound_Upper, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvMinPlayers, CvarBound_Lower, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvMode, CvarBound_Upper, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvMode, CvarBound_Lower, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvRetries, CvarBound_Upper, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvRetries, CvarBound_Lower, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvStartDelay, CvarBound_Upper, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvStartDelay, CvarBound_Lower, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvStartOn, CvarBound_Upper, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvStartOn, CvarBound_Lower, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvSupported, CvarBound_Upper, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvSupported, CvarBound_Lower, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvVoteAllow, CvarBound_Upper, true, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvVoteAllow, CvarBound_Lower, true, 0.0);
+
+	new hAsSurvEnabled = get_cvar_pointer("survival_enabled");
+	if(hAsSurvEnabled)
+	{	
+		set_pcvar_num(hAsSurvEnabled, 0);
+		set_pcvar_bounds(hAsSurvEnabled, CvarBound_Upper, true, 0.0);
+		set_pcvar_bounds(hAsSurvEnabled, CvarBound_Lower, true, 0.0);
+	}
+
+	new hAsSurvStartOn = get_cvar_pointer("survival_start_on");
+	if(hAsSurvStartOn)
+	{
+		set_pcvar_num(hAsSurvStartOn, 0);
+		set_pcvar_bounds(hAsSurvStartOn, CvarBound_Upper, true, 0.0);
+		set_pcvar_bounds(hAsSurvStartOn, CvarBound_Lower, true, 0.0);
+	}
 }
 
 /**
@@ -373,21 +374,6 @@ public plugin_cfg()
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_cfg() - Called", __BINARY__);
 
-	#if AMXX_VERSION_NUM < 183
-	g_bPluginEnabled = get_pcvar_num(g_cvarPluginEnabled) == 1;
-	g_iSurvivalMode = get_pcvar_num(g_cvarSurvivalMode);
-	g_iSurvivalMinPlayers = get_pcvar_num(g_cvarSurvivalMinPlayers);
-	g_fSurvivalStartDelay = get_pcvar_float(g_cvarSurvivalStartDelay);
-	g_bSurvivalActSpawn = get_pcvar_num(g_cvarSurvivalActSpawn) == 1;
-	g_iTimerMode = get_pcvar_num(g_cvarTimerMode);
-	g_fTimerAdvance = get_pcvar_float(g_cvarTimerAdvance);
-	g_iWaveMode = get_pcvar_num(g_cvarWaveMode);
-	g_iWaveMinTime = get_pcvar_num(g_cvarWaveExpMinTime);
-	g_fWaveTime = get_pcvar_float(g_cvarWaveTime);
-	g_fSpawnProtectTime = get_pcvar_float(g_cvarSpawnProtectTime);
-	g_iSpawnProtectShellThick = get_pcvar_num(g_cvarSpawnProtectShellThick);
-	#else
-	//future proofing, binding and hooking currently crashes Sven Co-op but the plugin will still work if the respective cvar signature is disabled
 	bind_pcvar_num(g_cvarPluginEnabled, g_bPluginEnabled);
 	bind_pcvar_num(g_cvarSurvivalMode, g_iSurvivalMode);
 	bind_pcvar_num(g_cvarSurvivalMinPlayers, g_iSurvivalMinPlayers);
@@ -400,7 +386,6 @@ public plugin_cfg()
 	bind_pcvar_float(g_cvarWaveTime, g_fWaveTime);
 	bind_pcvar_float(g_cvarSpawnProtectTime, g_fSpawnProtectTime);
 	bind_pcvar_num(g_cvarSpawnProtectShellThick, g_iSpawnProtectShellThick);
-	#endif
 
 	new bool:bSvenCoopNextmapperRunning = get_cvar_pointer("amx_sven_nextmapper_enabled") > 0;
 
@@ -443,16 +428,13 @@ public plugin_cfg()
 
 	RegisterHam(Ham_Use, "trigger_respawn", "Event_SpawnActivation_Post", true);  
 	
-	#if AMXX_VERSION_NUM >= 183
-	//only available in latest versions of AMXX
 	RegisterHam(Ham_SC_EndRevive, "player", "Event_PlayerRevived_Post", true);
 	RegisterHam(Ham_SC_Player_SpecialSpawn, "player", "Event_PlayerRevived_Post", true);
 	RegisterHam(Ham_Weapon_SecondaryAttack, "weapon_medkit", "Event_PrepareRevive");
 	RegisterHam(Ham_Weapon_RetireWeapon, "weapon_medkit", "Event_RetireMedkit_Post", true);
-	#endif
 
 	RegisterHam(Ham_Spawn, "player", "Event_PlayerSpawn_Pre");
-	RegisterHam(Ham_Spawn, "player", "Event_PlayerSpawn_Post", true);
+	RegisterHam(Ham_Spawn, "player", "HamForward_PlayerSpawn_Post", true);
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_cfg() - Done Hooking Events", __BINARY__);
@@ -475,7 +457,7 @@ public plugin_cfg()
 
 public OnConfigsExecuted()
 {
-    server_print("[NOTICE] %s::OnConfigsExecuted() - %s is free to download and distribute! If you paid for this plugin YOU GOT SCAMMED. Visit https://github.com/szGabu for all my plugins.", __BINARY__, PLUGIN_NAME);
+	register_cvar("amx_survival_version", PLUGIN_VERSION, FCVAR_SERVER);
 }
 
 MapSpecificFixes()
@@ -644,7 +626,7 @@ public Event_RestartVoteOption_Use(iEnt)
  *
  * @return void
  */
-public client_disconnect(iClient)
+public client_disconnected(iClient)
 {
 	if(!g_bPluginEnabled)
 		return;
@@ -652,10 +634,10 @@ public client_disconnect(iClient)
 	if(g_iSurvivalMode == SURVMODE_DISABLED)
 		return;
 
-	set_task(TECHNICAL_IMMEDIATE, "Task_ClientDisconnected_After", TASKID_CLIENTDISCONNECTED_AFTER+iClient);
+	RequestFrame("FrameNext_ClientDisconnected_After", TASKID_CLIENTDISCONNECTED_AFTER+iClient);
 }
 
-public Task_ClientDisconnected_After(iTaskId)
+public FrameNext_ClientDisconnected_After(iTaskId)
 {
 	new iClient = iTaskId - TASKID_CLIENTDISCONNECTED_AFTER;
 
@@ -668,7 +650,6 @@ public Event_GameEnd()
 	g_bGameEnded = true;
 }
 
-#if AMXX_VERSION_NUM >= 183
 /**
  * Handles preparation for player revival with medkit.
  * Marks the reviving player as being a valid revival beacon.
@@ -677,12 +658,12 @@ public Event_GameEnd()
  *
  * @return void
  */
-public Event_PrepareRevive(iWeaponId)
+public Event_PrepareRevive(iWeapon)
 {
 	if(!g_bPluginEnabled)
 		return;
 	
-	new iClient = get_pdata_ehandle(iWeaponId, m_pPlayer, g_iUnixDiff);
+	new iClient = get_ent_data_entity(iWeapon, "CBasePlayerItem", "m_hPlayer");
 	g_bIsValidReviveBeacon[iClient] = true;
 }
 
@@ -690,19 +671,18 @@ public Event_PrepareRevive(iWeaponId)
  * Post-hook for medkit retirement (switching weapons).
  * Clears revival beacon status.
  *
- * @param iWeaponId Index of the medkit weapon entity
+ * @param iWeapon Index of the medkit weapon entity
  *
  * @return void
  */
-public Event_RetireMedkit_Post(iWeaponId)
+public Event_RetireMedkit_Post(iWeapon)
 {
 	if(!g_bPluginEnabled)
 		return;
 
-	new iClient = get_pdata_ehandle(iWeaponId, m_pPlayer, g_iUnixDiff);
+	new iClient = get_ent_data_entity(iWeapon, "CBasePlayerItem", "m_hPlayer");
 	g_bIsValidReviveBeacon[iClient] = false;
 }
-#endif
 
 /**
  * Handles new player connections.
@@ -729,13 +709,9 @@ public client_putinserver(iClient)
  */
 CheckReinforcementConditions()
 {
-	#if AMXX_VERSION_NUM < 183
-	new iAlivePlayers = get_playersnum2(true);
-	new iDeadPlayers = get_playersnum2(false);
-	#else
 	new iAlivePlayers = get_playersnum_ex(GetPlayers_ExcludeDead);
 	new iDeadPlayers = get_playersnum_ex(GetPlayers_ExcludeAlive);
-	#endif
+	
 	if(iAlivePlayers > 0 && g_bPluginEnabled)
 	{
 		if(g_iSurvivalMode == SURVMODE_WAVES && !g_bWaveIncoming && iDeadPlayers > 0)
@@ -805,7 +781,7 @@ HandleLossOfPlayer(iClient)
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 	{
-		if(is_user_connected2(iClient))
+		if(is_user_connected(iClient))
 			server_print("[DEBUG] %s::Event_PlayerKilled_Post() - Called on %N", __BINARY__, iClient);
 		else
 			server_print("[DEBUG] %s::Event_PlayerKilled_Post() - Called on Player %d (Disconnected)", __BINARY__, iClient);
@@ -818,11 +794,7 @@ HandleLossOfPlayer(iClient)
 		if(g_iPluginFlags & AMX_FLAG_DEBUG)
 			server_print("[DEBUG] %s::Event_PlayerKilled_Post() - Survival is enabled", __BINARY__);
 
-		#if AMXX_VERSION_NUM < 183
-		new iAlivePlayers = get_playersnum2(true);
-		#else
 		new iAlivePlayers = get_playersnum_ex(GetPlayers_ExcludeDead);
-		#endif
 
 		if(g_iPluginFlags & AMX_FLAG_DEBUG)
 			server_print("[DEBUG] %s::Event_PlayerKilled_Post() - iAlivePlayers is %d", __BINARY__, iAlivePlayers);
@@ -906,17 +878,7 @@ public Event_SpawnActivation_Pre(iSpawnPoint)
 		server_print("[DEBUG] %s::Event_SpawnActivation_Pre() - We have %d possible spawn points.", __BINARY__, ArraySize(g_rgAvailableSpawnPoints));
 	}
 
-	#if AMXX_VERSION_NUM < 183
-	new iSpawnPointIndex = -1;
-	new iArraySize = ArraySize(g_rgAvailableSpawnPoints);
-	for(new iIndex = 0; iIndex < iArraySize; iIndex++)
-	{
-		if(iSpawnPoint == ArrayGetCell(g_rgAvailableSpawnPoints, iIndex))
-			iSpawnPointIndex = iIndex;
-	}
-	#else
 	new iSpawnPointIndex = ArrayFindValue(g_rgAvailableSpawnPoints, iSpawnPoint);
-	#endif
 
 	if(iSpawnPointIndex == -1)
 	{
@@ -1017,13 +979,8 @@ public Task_ClockFunction()
 	if(!g_bPluginEnabled || !g_bSurvivalEnabled || g_iSurvivalMode != SURVMODE_WAVES || !g_bWaveIncoming || task_exists(TASKID_INITIALREINFORCEMENTS) || g_bAllDead)
         return;
 
-	#if AMXX_VERSION_NUM < 183
-	new iAlivePlayers = get_playersnum2(true);
-	new iDeadPlayers = get_playersnum2(false);
-	#else
 	new iAlivePlayers = get_playersnum_ex(GetPlayers_ExcludeDead);
 	new iDeadPlayers = get_playersnum_ex(GetPlayers_ExcludeAlive);
-	#endif
 
 	if(iDeadPlayers == 0 || iAlivePlayers == 0)
 	{
@@ -1069,11 +1026,7 @@ public CallForReinforcements()
 	if(!g_bPluginEnabled || g_iSurvivalMode == SURVMODE_DISABLED || !g_bSurvivalEnabled || g_bAllDead)
         return;
 
-	#if AMXX_VERSION_NUM < 183
-	new iDeadPlayers = get_playersnum2(false);
-	#else
 	new iDeadPlayers = get_playersnum_ex(GetPlayers_ExcludeAlive);
-	#endif
 
 	if(iDeadPlayers >= 1)
 		client_print(0, print_chat, "Reinforcements will arrive in %i seconds!", g_iRespawnTimeLeft);
@@ -1094,12 +1047,8 @@ public ReinforcementsArrived()
 
 	if(!g_bAllDead && g_bWaveIncoming)
 	{
-		#if AMXX_VERSION_NUM < 183
-		new iDeadPlayers = get_playersnum2(false);
-		#else
 		new iDeadPlayers = get_playersnum_ex(GetPlayers_ExcludeAlive);
-		#endif
-		
+
 		if(iDeadPlayers > 0)
 		{
 			client_print(0, print_chat, "Reinforcements have arrived!");
@@ -1130,21 +1079,22 @@ public Event_PlayerSpawn_Pre(iClient)
  *
  * @return HAM_IGNORED Continue normal execution
  */
-public Event_PlayerSpawn_Post(iClient)
+public HamForward_PlayerSpawn_Post(iClient)
 {
-	if(!g_bPluginEnabled || g_iSurvivalMode == SURVMODE_DISABLED || !iClient)
+	if(!g_bPluginEnabled || g_iSurvivalMode == SURVMODE_DISABLED || !iClient || !is_user_connected(iClient))
 		return HAM_IGNORED;
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-		server_print("[DEBUG] %s::Event_PlayerSpawn_Post() - Called on %N", __BINARY__,  iClient);
+		server_print("[DEBUG] %s::HamForward_PlayerSpawn_Post() - Called on %N", __BINARY__,  iClient);
 
 	//first spawn always considers player as dead (even in a post hook!), also functions like playercounts will return 0
 	//so, for safety we will execute our logic in a little while after
-	set_task(TECHNICAL_IMMEDIATE, "Event_PlayerSpawn_Post_After", TASKID_PLAYERSPAWN_POST_AFTER+get_user_userid(iClient));
+	RequestFrame("FrameNext_PlayerSpawn_Post_After", TASKID_PLAYERSPAWN_POST_AFTER+get_user_userid(iClient));
+
 	return HAM_IGNORED;
 }
 
-public Event_PlayerSpawn_Post_After(iTaskId)
+public FrameNext_PlayerSpawn_Post_After(iTaskId)
 {
 	new iUserId = iTaskId - TASKID_PLAYERSPAWN_POST_AFTER;
 
@@ -1153,7 +1103,7 @@ public Event_PlayerSpawn_Post_After(iTaskId)
 
 	new iClient = find_player_ex(FindPlayer_MatchUserId, iUserId);
 
-	if(!iClient || !is_user_connected2(iClient) || !is_user_alive(iClient))
+	if(!iClient || !is_user_connected(iClient) || !is_user_alive(iClient))
 		return; 
 
 	SurvivalActivateNow();
@@ -1172,7 +1122,7 @@ public Event_PlayerSpawn_Post_After(iTaskId)
  */
 public SpawnProtectEnable(iClient)
 {
-	if(is_user_connected2(iClient) && is_user_alive(iClient))
+	if(is_user_connected(iClient) && is_user_alive(iClient))
 	{
 		set_user_godmode(iClient, 1);
 		set_user_rendering(iClient, kRenderFxGlowShell, 255, 255, 255, kRenderNormal, g_iSpawnProtectShellThick);
@@ -1184,11 +1134,8 @@ SurvivalActivateNow()
 {
 	if(g_iSurvivalMode != SURVMODE_DISABLED)
 	{
-		#if AMXX_VERSION_NUM < 183
-		new iPlayersNum = get_playersnum();
-		#else
 		new iPlayersNum = get_playersnum_ex();
-		#endif
+
 		if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		{
 			server_print("[DEBUG] %s::SurvivalActivateNow() - g_iSurvivalMode is %d", __BINARY__, g_iSurvivalMode);
@@ -1229,11 +1176,8 @@ SurvivalActivateNow()
  */
 public Task_EnableSurvival()
 {
-	#if AMXX_VERSION_NUM < 183
-	new iPlayersNum = get_playersnum();
-	#else
 	new iPlayersNum = get_playersnum_ex();
-	#endif
+
 	if(iPlayersNum > 0)
 	{
 		RespawnAllPlayers();
@@ -1256,7 +1200,7 @@ public Task_EnableSurvival()
 public Task_SpawnProtectDisable(iTaskId) 
 {
 	new iClient = iTaskId-TASKID_SPAWNPROTECT;
-	if(!is_user_connected2(iClient))
+	if(!is_user_connected(iClient))
 		return;
 	else
 	{
@@ -1265,7 +1209,6 @@ public Task_SpawnProtectDisable(iTaskId)
 	}
 }
 
-#if AMXX_VERSION_NUM >= 183
 /**
  * Post-hook for player revival events. Handles revival location adjustment and spawn protection.
  *
@@ -1281,11 +1224,7 @@ public Event_PlayerRevived_Post(iClient)
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::Event_PlayerRevived_Post() - Called on client %d", __BINARY__, iClient);
 
-	#if AMXX_VERSION_NUM < 183
-	new iDeadPlayers = get_playersnum2(false);
-	#else
 	new iDeadPlayers = get_playersnum_ex(GetPlayers_ExcludeAlive);
-	#endif
 
 	if(iDeadPlayers == 0)
 		g_bWaveIncoming = false;
@@ -1320,7 +1259,6 @@ public Event_PlayerRevived_Post(iClient)
 
 	return HAM_IGNORED;
 }
-#endif
 
 /**
  * Timer task to unstuck players after teleportation.
@@ -1333,7 +1271,7 @@ public Event_PlayerRevived_Post(iClient)
 public Task_UnstuckPlayer(iTaskId)
 {
 	new iClient = iTaskId-TASKID_UNSTUCK;
-	if(is_user_connected2(iClient) && is_user_alive(iClient)) 
+	if(is_user_connected(iClient) && is_user_alive(iClient)) 
 	{
 		static Float:fClientOrigin[3], iHullType;
 		static Float:fClientMins[3];
@@ -1372,27 +1310,10 @@ public Task_UnstuckPlayer(iTaskId)
  */
 public Command_RespawnDeadPlayers(iClient, iLevel, iCommandId)
 {
-	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-	{
-		server_print("[DEBUG] %s::Command_RespawnDeadPlayers() - Called", __BINARY__);
-		server_print("[DEBUG] %s::Command_RespawnDeadPlayers() - iClient is %d", __BINARY__, iClient);
-		server_print("[DEBUG] %s::Command_RespawnDeadPlayers() - iLevel is %d", __BINARY__, iLevel);
-		server_print("[DEBUG] %s::Command_RespawnDeadPlayers() - iCommandId is %d", __BINARY__, iCommandId);
-	}
-
-	//this condition fixes a bug where the command Command_RespawnDeadPlayers() gets called randomly
-	//unsure what is causing it 
-	if(iClient == 0 && iLevel == -520167424 && iCommandId == 0)
-		return PLUGIN_HANDLED;
-
 	if (!cmd_access(iClient, iLevel, iCommandId, 1))
 		return PLUGIN_HANDLED;
 
-	#if AMXX_VERSION_NUM < 183
-	new iDeadPlayers = get_playersnum2(false);
-	#else
 	new iDeadPlayers = get_playersnum_ex(GetPlayers_ExcludeAlive);
-	#endif
 
 	if(iDeadPlayers == 0)
 	{
@@ -1461,36 +1382,6 @@ RegisterMonsterHooks()
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::RegisterMonsterHooks() - Called", __BINARY__);
 
-	#if AMXX_VERSION_NUM < 183
-	for(new iCursor; iCursor < sizeof g_szMonsterList; iCursor++)
-		RegisterHam(Ham_TakeDamage, g_szMonsterList[iCursor], "Event_GetDamagePoints_Post", true);
-	#else 
 	for(new iCursor; iCursor < sizeof g_szMonsterList; iCursor++)
 		RegisterHam(Ham_SC_GetDamagePoints, g_szMonsterList[iCursor], "Event_GetDamagePoints_Post", true);
-	#endif
-}
-
-#if AMXX_VERSION_NUM < 183
-stock get_playersnum2(bool:bAlive)
-{
-    new iCount = 0;
-    for(new iClient=1; iClient <= MaxClients;iClient++)
-    {
-        if(is_user_connected2(iClient) && ( (bAlive && is_user_alive(iClient)) || (!bAlive && !is_user_alive(iClient)) ))
-            iCount++;
-    }
-    return iCount;
-}
-#endif
-
-stock bool:is_user_connected2(iClient)
-{
-    #if AMXX_VERSION_NUM < 183
-    return is_user_connected(iClient) == 1;
-    #else
-    if(IsValidUserIndex(iClient) && pev_valid(iClient) == 2)
-        return bool:ExecuteHam(Ham_SC_Player_IsConnected, iClient);
-    else
-        return false;
-    #endif
 }
