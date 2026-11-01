@@ -288,6 +288,9 @@ public plugin_end()
 	if(task_exists(TASKID_PLAYERSPAWN_POST_AFTER))
 		remove_task(TASKID_PLAYERSPAWN_POST_AFTER);
 
+	if(g_rgAvailableSpawnPoints)
+		ArrayDestroy(g_rgAvailableSpawnPoints);
+
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
         server_print("[DEBUG] %s.amxx::plugin_end() - Removed Tasks", __BINARY__);
 }
