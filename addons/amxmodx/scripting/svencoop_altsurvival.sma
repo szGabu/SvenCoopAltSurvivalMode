@@ -508,7 +508,7 @@ public plugin_cfg()
 	// the medkit doesn't call Revive directly: it calls BeginRevive, then EndRevive once the delay passes.
 	// on real monsters EndRevive calls Revive, but an info_target uses the empty base version, so catch both
 	RegisterHam(Ham_SC_BeginRevive, BEACON_CLASSNAME, "HamHook_Beacon_BeginRevive", false);
-	RegisterHam(Ham_SC_EndRevive, BEACON_CLASSNAME, "HamHook_Beacon_Revive", false);
+	RegisterHam(Ham_SC_EndRevive, BEACON_CLASSNAME, "HamHook_Beacon_EndRevive", false);
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_cfg() - Done Hooking Events", __BINARY__);
@@ -1901,6 +1901,9 @@ public HamHook_Beacon_IsRevivable(iEnt)
 	if(!GetBeaconOwner(iEnt))
 		return HAM_IGNORED;
 
+	// TEMPORARY: unconditional while testing beacons (only for beacons, this one is called a lot)
+	server_print("[BEACON] %s::HamHook_Beacon_IsRevivable() - Called on beacon %d", __BINARY__, iEnt);
+
 	SetHamReturnInteger(1);
 	return HAM_SUPERCEDE;
 }
@@ -1912,10 +1915,10 @@ public HamHook_Beacon_IsRevivable(iEnt)
  *
  * @return HAM_IGNORED
  */
-public HamHook_Beacon_BeginRevive(iEnt)
+public HamHook_Beacon_BeginRevive(iEnt, Float:fTimeUntilRevive)
 {
-	if(g_iPluginFlags & AMX_FLAG_DEBUG && GetBeaconOwner(iEnt))
-		server_print("[DEBUG] %s::HamHook_Beacon_BeginRevive() - Beacon %d revive started", __BINARY__, iEnt);
+	// TEMPORARY: unconditional while testing beacons
+	server_print("[BEACON] %s::HamHook_Beacon_BeginRevive() - Called on %d (time %.2f), beacon owner: %d", __BINARY__, iEnt, fTimeUntilRevive, GetBeaconOwner(iEnt));
 
 	return HAM_IGNORED;
 }
@@ -1931,12 +1934,28 @@ public HamHook_Beacon_BeginRevive(iEnt)
  */
 public HamHook_Beacon_Revive(iEnt)
 {
+	// TEMPORARY: unconditional while testing beacons
+	server_print("[BEACON] %s::HamHook_Beacon_Revive() - Called on %d, beacon owner: %d", __BINARY__, iEnt, GetBeaconOwner(iEnt));
+
+	return HandleBeaconRevive(iEnt);
+}
+
+public HamHook_Beacon_EndRevive(iEnt, Float:fTimeUntilRevive)
+{
+	// TEMPORARY: unconditional while testing beacons
+	server_print("[BEACON] %s::HamHook_Beacon_EndRevive() - Called on %d (time %.2f), beacon owner: %d", __BINARY__, iEnt, fTimeUntilRevive, GetBeaconOwner(iEnt));
+
+	return HandleBeaconRevive(iEnt);
+}
+
+HandleBeaconRevive(iEnt)
+{
 	new iClient = GetBeaconOwner(iEnt);
 	if(!iClient)
 		return HAM_IGNORED;
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-		server_print("[DEBUG] %s::HamHook_Beacon_Revive() - Beacon %d revived, owner is client %d", __BINARY__, iEnt, iClient);
+		server_print("[DEBUG] %s::HandleBeaconRevive() - Beacon %d revived, owner is client %d", __BINARY__, iEnt, iClient);
 
 	// beacon model origin is at the feet, the player origin is the hull center
 	pev(iEnt, pev_origin, g_fBeaconRevivePos[iClient]);
