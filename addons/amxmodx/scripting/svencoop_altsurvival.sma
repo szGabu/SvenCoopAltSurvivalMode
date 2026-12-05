@@ -19,6 +19,7 @@
 #define TASKID_TRIGGERVOTEENTITY		578875
 #define TASKID_INFOACTIVATEDCOOLDOWN	874187
 #define TASKID_PLAYERSPAWN_POST_AFTER	378487
+#define TASKID_SAFEPOSITION				521893
 
 #define PLUGIN_NAME						"Sven Co-op Alternative Survival Mode Management"
 #define PLUGIN_VERSION					"RC-25w23a"
@@ -58,6 +59,15 @@
 #define g_iUnixDiff 					16
 
 #define IsValidUserIndex(%1)            (1 <= (%1) <= MaxClients)
+
+/* Safe position tracking (used to place revive beacons for players whose body is unreachable) */
+#define SAFEPOS_HISTORY_SIZE			5		// how many safe samples we keep per player
+#define SAFEPOS_SAMPLE_INTERVAL			1.0		// seconds between samples
+#define SAFEPOS_PREFERRED_AGE			2.0		// prefer a sample at least this old at death time (the newest one is often the ledge they slipped off)
+#define SAFEPOS_MAX_SPEED				400.0	// ignore samples while moving faster than this (being launched, sliding, etc)
+#define SAFEPOS_FLOOR_TRACE_DIST		24.0	// how far below the feet a corner trace may go and still count as floor (step height + margin)
+#define SAFEPOS_CORNER_INSET			1.0		// pull the corner traces in a bit so they don't start inside an adjacent wall
+#define SAFEPOS_DROP_DIST				256.0	// how far down we look for a floor when we had to nudge a position
 
 new const Float:g_fSize[][3] = {
 	{0.0, 0.0, 1.0}, {0.0, 0.0, -1.0}, {0.0, 1.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {-1.0, 0.0, 0.0}, {-1.0, 1.0, 1.0}, {1.0, 1.0, 1.0}, {1.0, -1.0, 1.0}, {1.0, 1.0, -1.0}, {-1.0, -1.0, 1.0}, {1.0, -1.0, -1.0}, {-1.0, 1.0, -1.0}, {-1.0, -1.0, -1.0},
@@ -215,6 +225,22 @@ new bool:g_bEmergencySpawning = false;
 new bool:g_bHasCustomActivator = false;
 new g_szCustomActivator[MAX_NAME_LENGTH] = "";
 
+// safe position tracking, a small ring buffer per player
+new Float:g_fSafePosHistory[MAX_PLAYERS+1][SAFEPOS_HISTORY_SIZE][3];
+new Float:g_fSafePosTime[MAX_PLAYERS+1][SAFEPOS_HISTORY_SIZE];
+new g_iSafePosHead[MAX_PLAYERS+1];	// next slot to write
+new g_iSafePosCount[MAX_PLAYERS+1];	// how many slots hold valid data
+
+// position picked from the history at the moment the player died
+new Float:g_fDeathSafePos[MAX_PLAYERS+1][3];
+new bool:g_bHasDeathSafePos[MAX_PLAYERS+1] = { false, ... };
+
+// triggers we never want a beacon in
+new const g_szHazardTriggers[][] = {
+	"trigger_hurt",
+	"trigger_teleport"
+};
+
 /**
  * Initializes the plugin, registers commands and creates necessary ConVars.
  * Sets up all the configuration variables that control the plugin's behavior.
@@ -319,6 +345,8 @@ public plugin_end()
 		remove_task(TASKID_INFOACTIVATEDCOOLDOWN);
 	if(task_exists(TASKID_PLAYERSPAWN_POST_AFTER))
 		remove_task(TASKID_PLAYERSPAWN_POST_AFTER);
+	if(task_exists(TASKID_SAFEPOSITION))
+		remove_task(TASKID_SAFEPOSITION);
 
 	set_pcvar_bounds(g_cvarObserverCyclic, CvarBound_Upper, false, 0.0);
 	set_pcvar_bounds(g_cvarObserverCyclic, CvarBound_Lower, false, 0.0);
@@ -473,6 +501,7 @@ public plugin_cfg()
 	RegisterMonsterHooks();
 
 	set_task(1.0, "Task_ClockFunction", TASKID_CLOCKFUNCTION, _, _, "b");
+	set_task(SAFEPOS_SAMPLE_INTERVAL, "Task_SampleSafePositions", TASKID_SAFEPOSITION, _, _, "b");
 
 	SetupNeededEnts();
 	MapSpecificFixes();
@@ -705,6 +734,8 @@ public Event_RestartVoteOption_Use(iEnt)
  */
 public client_disconnected(iClient)
 {
+	ResetSafePositions(iClient);
+
 	if(!g_bPluginEnabled)
 		return;
 
@@ -771,6 +802,8 @@ public Event_RetireMedkit_Post(iWeapon)
  */
 public client_putinserver(iClient)
 {
+	ResetSafePositions(iClient);
+
 	if(!g_bPluginEnabled)
 		return;
 		
@@ -841,6 +874,8 @@ public Event_PlayerKilled_Post(iClient)
 {
 	if(!g_bPluginEnabled)
 		return;
+
+	StoreDeathSafePosition(iClient);
 
 	if(g_iSurvivalMode == SURVMODE_DISABLED)
 		return;
@@ -1159,6 +1194,11 @@ public Event_PlayerSpawn_Pre(iClient)
  */
 public HamForward_PlayerSpawn_Post(iClient)
 {
+	// fresh life, old samples belong to an area the player may never return to.
+	// the death position is kept, in case this is also called when entering observer mode
+	if(IsValidUserIndex(iClient))
+		ResetSafePositions(iClient, false);
+
 	if(!g_bPluginEnabled || g_iSurvivalMode == SURVMODE_DISABLED || !iClient || !is_user_connected(iClient))
 		return HAM_IGNORED;
 
@@ -1312,6 +1352,9 @@ public Event_PlayerRevived_Post(iClient)
 {
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::Event_PlayerRevived_Post() - Called on client %d", __BINARY__, iClient);
+
+	if(IsValidUserIndex(iClient))
+		ResetSafePositions(iClient);
 
 	new iDeadPlayers = get_playersnum_ex(GetPlayers_ExcludeAlive);
 
@@ -1473,4 +1516,472 @@ RegisterMonsterHooks()
 
 	for(new iCursor; iCursor < sizeof g_szMonsterList; iCursor++)
 		RegisterHam(Ham_SC_GetDamagePoints, g_szMonsterList[iCursor], "Event_GetDamagePoints_Post", true);
+}
+
+/**
+ * Recurring task that records a safe position for every living player.
+ * These positions are used to place a revive beacon when the player dies somewhere
+ * their body can't be reached (bottomless pits, kill triggers, etc).
+ *
+ * @return void
+ */
+public Task_SampleSafePositions()
+{
+	if(!g_bPluginEnabled || g_iSurvivalMode == SURVMODE_DISABLED)
+		return;
+
+	new rgPlayers[MAX_PLAYERS], iPlayerCount;
+	get_players_ex(rgPlayers, iPlayerCount, GetPlayers_ExcludeDead | GetPlayers_ExcludeHLTV);
+
+	static Float:fOrigin[3];
+	for(new iCursor = 0; iCursor < iPlayerCount; iCursor++)
+	{
+		new iClient = rgPlayers[iCursor];
+		if(IsPlayerInSafeSpot(iClient, fOrigin))
+			PushSafePosition(iClient, fOrigin);
+	}
+}
+
+/**
+ * Determines if the player is currently standing somewhere a beacon could be placed.
+ *
+ * @param iClient Player index
+ * @param fOrigin Output, the player's origin if the spot is safe
+ *
+ * @return bool True if the current position is safe
+ */
+bool:IsPlayerInSafeSpot(iClient, Float:fOrigin[3])
+{
+	new iFlags = pev(iClient, pev_flags);
+
+	// must be standing, not ducking (the beacon spot has to fit a standing player)
+	if(!(iFlags & FL_ONGROUND) || (iFlags & FL_DUCKING))
+		return false;
+
+	// must be standing on the world itself, not on a door, platform, train, monster or player.
+	// FL_ONGROUND is checked above because a null ground entity can also read as 0
+	if(pev(iClient, pev_groundentity) != 0)
+		return false;
+
+	// ladders are MOVETYPE_FLY, noclip is MOVETYPE_NOCLIP
+	if(pev(iClient, pev_movetype) != MOVETYPE_WALK)
+		return false;
+
+	// observers or anything else odd
+	if(pev(iClient, pev_iuser1) || pev(iClient, pev_solid) == SOLID_NOT)
+		return false;
+
+	// waist deep or more in liquid
+	if(pev(iClient, pev_waterlevel) >= 2)
+		return false;
+
+	static Float:fVelocity[3];
+	pev(iClient, pev_velocity, fVelocity);
+	if(vector_length(fVelocity) > SAFEPOS_MAX_SPEED)
+		return false;
+
+	pev(iClient, pev_origin, fOrigin);
+
+	if(IsHazardousContents(fOrigin))
+		return false;
+
+	static Float:fMins[3], Float:fMaxs[3];
+	pev(iClient, pev_mins, fMins);
+	pev(iClient, pev_maxs, fMaxs);
+
+	// feet level liquid (shallow lava or slime)
+	static Float:fFeet[3];
+	fFeet[0] = fOrigin[0];
+	fFeet[1] = fOrigin[1];
+	fFeet[2] = fOrigin[2] + fMins[2] + 1.0;
+	if(IsHazardousContents(fFeet))
+		return false;
+
+	if(!HasFloorUnderBox(fOrigin, fMins, fMaxs, iClient))
+		return false;
+
+	if(IsBoxInHazardTrigger(fOrigin, fMins, fMaxs))
+		return false;
+
+	return true;
+}
+
+/**
+ * Checks that all four bottom corners of a box have world floor right below them.
+ * Prevents a position where the player is half off a ledge from counting as safe.
+ *
+ * @param fOrigin Box origin
+ * @param fMins Box mins (relative)
+ * @param fMaxs Box maxs (relative)
+ * @param iIgnore Entity to ignore in traces
+ *
+ * @return bool True if every corner has floor
+ */
+bool:HasFloorUnderBox(const Float:fOrigin[3], const Float:fMins[3], const Float:fMaxs[3], iIgnore)
+{
+	new iTrace = create_tr2();
+	new bool:bResult = true;
+	new Float:fStart[3], Float:fEnd[3], Float:fFraction;
+
+	for(new iCorner = 0; iCorner < 4; iCorner++)
+	{
+		fStart[0] = fOrigin[0] + ((iCorner & 1) ? (fMaxs[0] - SAFEPOS_CORNER_INSET) : (fMins[0] + SAFEPOS_CORNER_INSET));
+		fStart[1] = fOrigin[1] + ((iCorner & 2) ? (fMaxs[1] - SAFEPOS_CORNER_INSET) : (fMins[1] + SAFEPOS_CORNER_INSET));
+		fStart[2] = fOrigin[2] + fMins[2] + 1.0;
+
+		fEnd[0] = fStart[0];
+		fEnd[1] = fStart[1];
+		fEnd[2] = fStart[2] - SAFEPOS_FLOOR_TRACE_DIST;
+
+		engfunc(EngFunc_TraceLine, fStart, fEnd, IGNORE_MONSTERS, iIgnore, iTrace);
+		get_tr2(iTrace, TR_flFraction, fFraction);
+
+		// nothing below this corner, or the floor there is a brush entity (door, platform, breakable...)
+		if(fFraction >= 1.0 || get_tr2(iTrace, TR_pHit) > 0)
+		{
+			bResult = false;
+			break;
+		}
+	}
+
+	free_tr2(iTrace);
+	return bResult;
+}
+
+/**
+ * Checks if a point is inside lava or slime.
+ *
+ * @param fPoint Point to check
+ *
+ * @return bool True if hazardous
+ */
+bool:IsHazardousContents(const Float:fPoint[3])
+{
+	new iContents = engfunc(EngFunc_PointContents, fPoint);
+	return (iContents == CONTENTS_LAVA || iContents == CONTENTS_SLIME);
+}
+
+/**
+ * Checks if a box overlaps any active hazard trigger (trigger_hurt, trigger_teleport).
+ * The box is extended downwards a little so hurt triggers placed right on the floor surface also count.
+ *
+ * @param fOrigin Box origin
+ * @param fMins Box mins (relative)
+ * @param fMaxs Box maxs (relative)
+ *
+ * @return bool True if the box touches a hazard trigger
+ */
+bool:IsBoxInHazardTrigger(const Float:fOrigin[3], const Float:fMins[3], const Float:fMaxs[3])
+{
+	new Float:fBoxMin[3], Float:fBoxMax[3];
+	for(new i = 0; i < 3; i++)
+	{
+		fBoxMin[i] = fOrigin[i] + fMins[i];
+		fBoxMax[i] = fOrigin[i] + fMaxs[i];
+	}
+	fBoxMin[2] -= SAFEPOS_FLOOR_TRACE_DIST;
+
+	new Float:fEntMin[3], Float:fEntMax[3], Float:fDamage;
+	for(new iClass = 0; iClass < sizeof g_szHazardTriggers; iClass++)
+	{
+		new iEnt = 0;
+		while((iEnt = find_ent_by_class(iEnt, g_szHazardTriggers[iClass])))
+		{
+			if(!pev_valid(iEnt))
+				continue;
+
+			// toggled off triggers are SOLID_NOT
+			if(pev(iEnt, pev_solid) != SOLID_TRIGGER)
+				continue;
+
+			// negative damage trigger_hurt heals, that's fine to stand in
+			if(iClass == 0)
+			{
+				pev(iEnt, pev_dmg, fDamage);
+				if(fDamage <= 0.0)
+					continue;
+			}
+
+			pev(iEnt, pev_absmin, fEntMin);
+			pev(iEnt, pev_absmax, fEntMax);
+
+			if(fBoxMin[0] <= fEntMax[0] && fBoxMax[0] >= fEntMin[0]
+			&& fBoxMin[1] <= fEntMax[1] && fBoxMax[1] >= fEntMin[1]
+			&& fBoxMin[2] <= fEntMax[2] && fBoxMax[2] >= fEntMin[2])
+				return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Adds a position to the player's safe position history.
+ *
+ * @param iClient Player index
+ * @param fOrigin Position to store
+ *
+ * @return void
+ */
+PushSafePosition(iClient, const Float:fOrigin[3])
+{
+	new iSlot = g_iSafePosHead[iClient];
+
+	g_fSafePosHistory[iClient][iSlot][0] = fOrigin[0];
+	g_fSafePosHistory[iClient][iSlot][1] = fOrigin[1];
+	g_fSafePosHistory[iClient][iSlot][2] = fOrigin[2];
+	g_fSafePosTime[iClient][iSlot] = get_gametime();
+
+	g_iSafePosHead[iClient] = (iSlot + 1) % SAFEPOS_HISTORY_SIZE;
+
+	if(g_iSafePosCount[iClient] < SAFEPOS_HISTORY_SIZE)
+		g_iSafePosCount[iClient]++;
+}
+
+/**
+ * Clears the player's safe position history.
+ *
+ * @param iClient Player index
+ * @param bClearDeathPos Also forget the position stored at death
+ *
+ * @return void
+ */
+ResetSafePositions(iClient, bool:bClearDeathPos = true)
+{
+	g_iSafePosHead[iClient] = 0;
+	g_iSafePosCount[iClient] = 0;
+
+	if(bClearDeathPos)
+		g_bHasDeathSafePos[iClient] = false;
+}
+
+/**
+ * Picks the best position from the player's history.
+ * Prefers the newest sample that is at least SAFEPOS_PREFERRED_AGE seconds older than fReferenceTime,
+ * falls back to the newest one that is still usable.
+ *
+ * @param iClient Player index
+ * @param fOut Output position
+ * @param fReferenceTime Time to measure sample age against (usually the time of death)
+ *
+ * @return bool True if a position was found
+ */
+bool:GetSafePositionFromHistory(iClient, Float:fOut[3], Float:fReferenceTime)
+{
+	new iFallbackSlot = -1;
+	static Float:fCandidate[3];
+
+	for(new iAge = 0; iAge < g_iSafePosCount[iClient]; iAge++)
+	{
+		// walk from newest to oldest
+		new iSlot = (g_iSafePosHead[iClient] - 1 - iAge + SAFEPOS_HISTORY_SIZE) % SAFEPOS_HISTORY_SIZE;
+
+		fCandidate[0] = g_fSafePosHistory[iClient][iSlot][0];
+		fCandidate[1] = g_fSafePosHistory[iClient][iSlot][1];
+		fCandidate[2] = g_fSafePosHistory[iClient][iSlot][2];
+
+		// something may have moved into this spot since we sampled it
+		if(!IsSpotClearForPlayer(fCandidate, iClient))
+			continue;
+
+		if(fReferenceTime - g_fSafePosTime[iClient][iSlot] >= SAFEPOS_PREFERRED_AGE)
+		{
+			fOut[0] = fCandidate[0];
+			fOut[1] = fCandidate[1];
+			fOut[2] = fCandidate[2];
+			return true;
+		}
+
+		if(iFallbackSlot == -1)
+			iFallbackSlot = iSlot;
+	}
+
+	if(iFallbackSlot != -1)
+	{
+		fOut[0] = g_fSafePosHistory[iClient][iFallbackSlot][0];
+		fOut[1] = g_fSafePosHistory[iClient][iFallbackSlot][1];
+		fOut[2] = g_fSafePosHistory[iClient][iFallbackSlot][2];
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * Saves the safe position for a player that just died, so it survives the history reset on respawn.
+ *
+ * @param iClient Player index
+ *
+ * @return void
+ */
+StoreDeathSafePosition(iClient)
+{
+	if(!IsValidUserIndex(iClient))
+		return;
+
+	g_bHasDeathSafePos[iClient] = GetSafePositionFromHistory(iClient, g_fDeathSafePos[iClient], get_gametime());
+
+	if(g_iPluginFlags & AMX_FLAG_DEBUG)
+	{
+		if(g_bHasDeathSafePos[iClient])
+			server_print("[DEBUG] %s::StoreDeathSafePosition() - Client %d safe position is %.1f %.1f %.1f", __BINARY__, iClient, g_fDeathSafePos[iClient][0], g_fDeathSafePos[iClient][1], g_fDeathSafePos[iClient][2]);
+		else
+			server_print("[DEBUG] %s::StoreDeathSafePosition() - Client %d has no safe position", __BINARY__, iClient);
+	}
+}
+
+/**
+ * Returns where a revive beacon for this player should be placed.
+ * Call this when spawning the beacon: the position is validated again at that moment
+ * (doors, platforms or players may have moved in) and nudged if needed.
+ * Falls back to the most recently activated spawn point if the player has no usable safe position.
+ *
+ * @param iClient Player index
+ * @param fOut Output position (player origin, i.e. hull center)
+ *
+ * @return bool True if a position was found
+ */
+stock bool:GetReviveBeaconPosition(iClient, Float:fOut[3])
+{
+	if(!IsValidUserIndex(iClient))
+		return false;
+
+	if(g_bHasDeathSafePos[iClient] && FindClearSpotNear(g_fDeathSafePos[iClient], fOut, iClient))
+		return true;
+
+	static Float:fSpawnOrigin[3];
+	if(GetLatestSpawnPointOrigin(fSpawnOrigin) && FindClearSpotNear(fSpawnOrigin, fOut, iClient))
+	{
+		if(g_iPluginFlags & AMX_FLAG_DEBUG)
+			server_print("[DEBUG] %s::GetReviveBeaconPosition() - Client %d using spawn point fallback", __BINARY__, iClient);
+
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * Gets the origin of the most recently activated spawn point (the latest checkpoint).
+ *
+ * @param fOut Output position
+ *
+ * @return bool True if there is an available spawn point
+ */
+bool:GetLatestSpawnPointOrigin(Float:fOut[3])
+{
+	if(!g_rgAvailableSpawnPoints)
+		return false;
+
+	// activated spawn points are pushed at the end, so walk backwards
+	for(new iIndex = ArraySize(g_rgAvailableSpawnPoints) - 1; iIndex >= 0; iIndex--)
+	{
+		new iEnt = ArrayGetCell(g_rgAvailableSpawnPoints, iIndex);
+		if(pev_valid(iEnt))
+		{
+			pev(iEnt, pev_origin, fOut);
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Checks if a standing player hull fits at a position, counting players and monsters as obstacles.
+ *
+ * @param fOrigin Position to check
+ * @param iIgnore Entity to ignore
+ *
+ * @return bool True if the hull fits
+ */
+bool:IsSpotClearForPlayer(const Float:fOrigin[3], iIgnore)
+{
+	new iTrace = create_tr2();
+	engfunc(EngFunc_TraceHull, fOrigin, fOrigin, DONT_IGNORE_MONSTERS, HULL_HUMAN, iIgnore, iTrace);
+	new bool:bClear = !get_tr2(iTrace, TR_StartSolid) && !get_tr2(iTrace, TR_AllSolid) && get_tr2(iTrace, TR_InOpen);
+	free_tr2(iTrace);
+
+	return bClear;
+}
+
+/**
+ * Finds a clear, non hazardous position for a standing player at or near fOrigin.
+ * If fOrigin is blocked, tries the same offset pattern as the unstuck code and drops the result to the floor.
+ *
+ * @param fOrigin Desired position
+ * @param fOut Output position
+ * @param iIgnore Entity to ignore
+ *
+ * @return bool True if a position was found
+ */
+bool:FindClearSpotNear(const Float:fOrigin[3], Float:fOut[3], iIgnore)
+{
+	new const Float:fHullMins[3] = { -16.0, -16.0, -36.0 };
+	new const Float:fHullMaxs[3] = { 16.0, 16.0, 36.0 };
+
+	if(IsSpotClearForPlayer(fOrigin, iIgnore) && !IsBoxInHazardTrigger(fOrigin, fHullMins, fHullMaxs))
+	{
+		fOut[0] = fOrigin[0];
+		fOut[1] = fOrigin[1];
+		fOut[2] = fOrigin[2];
+		return true;
+	}
+
+	static Float:fCandidate[3];
+	for(new iSize = 0; iSize < sizeof g_fSize; iSize++)
+	{
+		fCandidate[0] = fOrigin[0] - fHullMins[0] * g_fSize[iSize][0];
+		fCandidate[1] = fOrigin[1] - fHullMins[1] * g_fSize[iSize][1];
+		fCandidate[2] = fOrigin[2] - fHullMins[2] * g_fSize[iSize][2];
+
+		if(!IsSpotClearForPlayer(fCandidate, iIgnore))
+			continue;
+
+		if(!DropToFloor(fCandidate, iIgnore))
+			continue;
+
+		if(IsHazardousContents(fCandidate) || IsBoxInHazardTrigger(fCandidate, fHullMins, fHullMaxs))
+			continue;
+
+		if(!HasFloorUnderBox(fCandidate, fHullMins, fHullMaxs, iIgnore))
+			continue;
+
+		fOut[0] = fCandidate[0];
+		fOut[1] = fCandidate[1];
+		fOut[2] = fCandidate[2];
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * Moves a standing player hull position down until it rests on something.
+ *
+ * @param fOrigin Position, modified in place
+ * @param iIgnore Entity to ignore
+ *
+ * @return bool True if a floor was found within SAFEPOS_DROP_DIST
+ */
+bool:DropToFloor(Float:fOrigin[3], iIgnore)
+{
+	new Float:fEnd[3], Float:fFraction;
+	fEnd[0] = fOrigin[0];
+	fEnd[1] = fOrigin[1];
+	fEnd[2] = fOrigin[2] - SAFEPOS_DROP_DIST;
+
+	new iTrace = create_tr2();
+	engfunc(EngFunc_TraceHull, fOrigin, fEnd, IGNORE_MONSTERS, HULL_HUMAN, iIgnore, iTrace);
+	get_tr2(iTrace, TR_flFraction, fFraction);
+
+	new bool:bFound = false;
+	if(!get_tr2(iTrace, TR_StartSolid) && fFraction < 1.0)
+	{
+		get_tr2(iTrace, TR_vecEndPos, fOrigin);
+		bFound = true;
+	}
+
+	free_tr2(iTrace);
+	return bFound;
 }
