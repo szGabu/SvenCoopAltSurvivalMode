@@ -44,6 +44,11 @@
 
 #define EMERGENCY_SPAWN_TARGETNAME		"amxx_sadvsurv_rinkaenbyou"
 
+// TEMPORARY: placeholder revive beacon used to test GetReviveBeaconPosition()
+#define TEST_BEACON_CLASSNAME			"info_target"
+#define TEST_BEACON_TARGETNAME			"amxx_sadvsurv_testbeacon"
+#define TEST_BEACON_MODEL				"models/gman.mdl"
+
 #define SF_RESPAWN_DEADONLY				2
 #define SF_RESPAWN_DONTMOVE				4
 
@@ -235,6 +240,9 @@ new g_iSafePosCount[MAX_PLAYERS+1];	// how many slots hold valid data
 new Float:g_fDeathSafePos[MAX_PLAYERS+1][3];
 new bool:g_bHasDeathSafePos[MAX_PLAYERS+1] = { false, ... };
 
+// TEMPORARY: placeholder beacon entity per player
+new g_hTestBeacon[MAX_PLAYERS+1] = { 0, ... };
+
 // triggers we never want a beacon in
 new const g_szHazardTriggers[][] = {
 	"trigger_hurt",
@@ -278,6 +286,8 @@ public plugin_precache()
 	server_exec();
 
 	g_iPluginFlags = plugin_flags();
+
+	precache_model(TEST_BEACON_MODEL);
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_precache() - Called", __BINARY__);
@@ -876,6 +886,7 @@ public Event_PlayerKilled_Post(iClient)
 		return;
 
 	StoreDeathSafePosition(iClient);
+	SpawnTestBeacon(iClient);
 
 	if(g_iSurvivalMode == SURVMODE_DISABLED)
 		return;
@@ -1752,7 +1763,80 @@ ResetSafePositions(iClient, bool:bClearDeathPos = true)
 	g_iSafePosCount[iClient] = 0;
 
 	if(bClearDeathPos)
+	{
 		g_bHasDeathSafePos[iClient] = false;
+		RemoveTestBeacon(iClient);
+	}
+}
+
+/**
+ * TEMPORARY: spawns a placeholder beacon (info_target with the G-Man model) where
+ * GetReviveBeaconPosition() says the revive beacon would go. For testing only.
+ *
+ * @param iClient Player index
+ *
+ * @return void
+ */
+SpawnTestBeacon(iClient)
+{
+	if(!IsValidUserIndex(iClient))
+		return;
+
+	RemoveTestBeacon(iClient);
+
+	static Float:fPosition[3];
+	if(!GetReviveBeaconPosition(iClient, fPosition))
+	{
+		if(g_iPluginFlags & AMX_FLAG_DEBUG)
+			server_print("[DEBUG] %s::SpawnTestBeacon() - No position for client %d", __BINARY__, iClient);
+		return;
+	}
+
+	new iBeacon = engfunc(EngFunc_CreateNamedEntity, engfunc(EngFunc_AllocString, TEST_BEACON_CLASSNAME));
+	if(!pev_valid(iBeacon))
+		return;
+
+	set_pev(iBeacon, pev_targetname, TEST_BEACON_TARGETNAME);
+	dllfunc(DLLFunc_Spawn, iBeacon);
+
+	engfunc(EngFunc_SetModel, iBeacon, TEST_BEACON_MODEL);
+
+	// fPosition is the player hull center, the model origin is at its feet
+	fPosition[2] -= 36.0;
+	engfunc(EngFunc_SetOrigin, iBeacon, fPosition);
+
+	set_pev(iBeacon, pev_solid, SOLID_NOT);
+	set_pev(iBeacon, pev_movetype, MOVETYPE_NONE);
+	set_pev(iBeacon, pev_effects, pev(iBeacon, pev_effects) & ~EF_NODRAW);
+	set_pev(iBeacon, pev_sequence, 0);
+	set_pev(iBeacon, pev_framerate, 1.0);
+	set_pev(iBeacon, pev_animtime, get_gametime());
+
+	g_hTestBeacon[iClient] = iBeacon;
+
+	if(g_iPluginFlags & AMX_FLAG_DEBUG)
+		server_print("[DEBUG] %s::SpawnTestBeacon() - Spawned beacon %d for client %d at %.1f %.1f %.1f", __BINARY__, iBeacon, iClient, fPosition[0], fPosition[1], fPosition[2]);
+}
+
+/**
+ * TEMPORARY: removes the player's placeholder beacon, if any.
+ *
+ * @param iClient Player index
+ *
+ * @return void
+ */
+RemoveTestBeacon(iClient)
+{
+	new iBeacon = g_hTestBeacon[iClient];
+	g_hTestBeacon[iClient] = 0;
+
+	if(iBeacon > 0 && pev_valid(iBeacon))
+	{
+		new szTargetName[MAX_NAME_LENGTH];
+		pev(iBeacon, pev_targetname, szTargetName, charsmax(szTargetName));
+		if(equal(szTargetName, TEST_BEACON_TARGETNAME))
+			remove_entity(iBeacon);
+	}
 }
 
 /**
@@ -1841,7 +1925,7 @@ StoreDeathSafePosition(iClient)
  *
  * @return bool True if a position was found
  */
-stock bool:GetReviveBeaconPosition(iClient, Float:fOut[3])
+bool:GetReviveBeaconPosition(iClient, Float:fOut[3])
 {
 	if(!IsValidUserIndex(iClient))
 		return false;
