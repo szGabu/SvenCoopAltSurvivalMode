@@ -505,6 +505,10 @@ public plugin_cfg()
 	// revive beacons are info_targets, these hooks ignore every info_target that isn't a beacon
 	RegisterHam(Ham_SC_IsRevivable, BEACON_CLASSNAME, "HamHook_Beacon_IsRevivable", false);
 	RegisterHam(Ham_SC_Revive, BEACON_CLASSNAME, "HamHook_Beacon_Revive", false);
+	// the medkit doesn't call Revive directly: it calls BeginRevive, then EndRevive once the delay passes.
+	// on real monsters EndRevive calls Revive, but an info_target uses the empty base version, so catch both
+	RegisterHam(Ham_SC_BeginRevive, BEACON_CLASSNAME, "HamHook_Beacon_BeginRevive", false);
+	RegisterHam(Ham_SC_EndRevive, BEACON_CLASSNAME, "HamHook_Beacon_Revive", false);
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_cfg() - Done Hooking Events", __BINARY__);
@@ -1902,8 +1906,24 @@ public HamHook_Beacon_IsRevivable(iEnt)
 }
 
 /**
- * Pre-hook for Ham_SC_Revive on info_target. When a medic revives a beacon,
+ * Pre-hook for Ham_SC_BeginRevive on info_target. Nothing to do yet, only logged for debugging.
+ *
+ * @param iEnt Entity index
+ *
+ * @return HAM_IGNORED
+ */
+public HamHook_Beacon_BeginRevive(iEnt)
+{
+	if(g_iPluginFlags & AMX_FLAG_DEBUG && GetBeaconOwner(iEnt))
+		server_print("[DEBUG] %s::HamHook_Beacon_BeginRevive() - Beacon %d revive started", __BINARY__, iEnt);
+
+	return HAM_IGNORED;
+}
+
+/**
+ * Pre-hook for Ham_SC_Revive and Ham_SC_EndRevive on info_target. When a medic revives a beacon,
  * revive its owner instead and move them to where the beacon was.
+ * Whichever of the two comes first does the work, the beacon is gone for the second one.
  *
  * @param iEnt Entity index
  *
@@ -1927,7 +1947,7 @@ public HamHook_Beacon_Revive(iEnt)
 	if(!is_user_connected(iClient) || is_user_alive(iClient))
 		return HAM_SUPERCEDE;
 
-	ExecuteHamB(Ham_SC_Revive, iClient);
+	RevivePlayerNow(iClient);
 	TeleportToBeaconRevivePos(iClient);
 
 	// the revive may finish placing the player on a later frame, so move them again
@@ -1947,6 +1967,39 @@ public FrameNext_BeaconRevive_After(iUserId)
 	if(task_exists(TASKID_UNSTUCK+iClient))
 		remove_task(TASKID_UNSTUCK+iClient);
 	set_task(0.5, "Task_UnstuckPlayer", TASKID_UNSTUCK+iClient);
+}
+
+/**
+ * Brings a dead player back to life, trying the gentlest method first.
+ *
+ * @param iClient Player index
+ *
+ * @return void
+ */
+RevivePlayerNow(iClient)
+{
+	// same path a medkit uses on a player body
+	ExecuteHamB(Ham_SC_EndRevive, iClient, 0.0);
+	if(is_user_alive(iClient))
+	{
+		if(g_iPluginFlags & AMX_FLAG_DEBUG)
+			server_print("[DEBUG] %s::RevivePlayerNow() - Client %d revived with EndRevive", __BINARY__, iClient);
+		return;
+	}
+
+	ExecuteHamB(Ham_SC_Revive, iClient);
+	if(is_user_alive(iClient))
+	{
+		if(g_iPluginFlags & AMX_FLAG_DEBUG)
+			server_print("[DEBUG] %s::RevivePlayerNow() - Client %d revived with Revive", __BINARY__, iClient);
+		return;
+	}
+
+	// last resort, a normal spawn. We teleport them to the beacon spot afterwards anyway
+	ExecuteHamB(Ham_Spawn, iClient);
+
+	if(g_iPluginFlags & AMX_FLAG_DEBUG)
+		server_print("[DEBUG] %s::RevivePlayerNow() - Client %d respawned with Spawn, alive: %d", __BINARY__, iClient, is_user_alive(iClient));
 }
 
 TeleportToBeaconRevivePos(iClient)
