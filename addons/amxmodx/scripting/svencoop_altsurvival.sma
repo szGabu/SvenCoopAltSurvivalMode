@@ -44,10 +44,10 @@
 
 #define EMERGENCY_SPAWN_TARGETNAME		"amxx_sadvsurv_rinkaenbyou"
 
-// TEMPORARY: placeholder revive beacon used to test GetReviveBeaconPosition()
-#define TEST_BEACON_CLASSNAME			"info_target"
-#define TEST_BEACON_TARGETNAME			"amxx_sadvsurv_testbeacon"
-#define TEST_BEACON_MODEL				"models/gman.mdl"
+// revive beacon, an info_target that the game is tricked into treating as a revivable ally
+#define BEACON_CLASSNAME				"info_target"
+#define BEACON_TARGETNAME				"amxx_sadvsurv_testbeacon"
+#define BEACON_MODEL					"models/gman.mdl"	// placeholder model
 
 #define SF_RESPAWN_DEADONLY				2
 #define SF_RESPAWN_DONTMOVE				4
@@ -66,9 +66,9 @@
 #define IsValidUserIndex(%1)            (1 <= (%1) <= MaxClients)
 
 /* Safe position tracking (used to place revive beacons for players whose body is unreachable) */
-#define SAFEPOS_HISTORY_SIZE			5		// how many safe samples we keep per player
-#define SAFEPOS_SAMPLE_INTERVAL			1.0		// seconds between samples
-#define SAFEPOS_PREFERRED_AGE			2.0		// prefer a sample at least this old at death time (the newest one is often the ledge they slipped off)
+#define SAFEPOS_HISTORY_SIZE			6		// how many safe samples we keep per player
+#define SAFEPOS_SAMPLE_INTERVAL			0.5		// seconds between samples
+#define SAFEPOS_PREFERRED_AGE			0.5		// prefer a sample at least this old at death time (the newest one is often the ledge they slipped off)
 #define SAFEPOS_MAX_SPEED				400.0	// ignore samples while moving faster than this (being launched, sliding, etc)
 #define SAFEPOS_FLOOR_TRACE_DIST		24.0	// how far below the feet a corner trace may go and still count as floor (step height + margin)
 #define SAFEPOS_CORNER_INSET			1.0		// pull the corner traces in a bit so they don't start inside an adjacent wall
@@ -240,8 +240,10 @@ new g_iSafePosCount[MAX_PLAYERS+1];	// how many slots hold valid data
 new Float:g_fDeathSafePos[MAX_PLAYERS+1][3];
 new bool:g_bHasDeathSafePos[MAX_PLAYERS+1] = { false, ... };
 
-// TEMPORARY: placeholder beacon entity per player
-new g_hTestBeacon[MAX_PLAYERS+1] = { 0, ... };
+// revive beacon entity per player
+new g_hReviveBeacon[MAX_PLAYERS+1] = { 0, ... };
+// where a player revived through their beacon must be moved to
+new Float:g_fBeaconRevivePos[MAX_PLAYERS+1][3];
 
 // triggers we never want a beacon in
 new const g_szHazardTriggers[][] = {
@@ -287,7 +289,7 @@ public plugin_precache()
 
 	g_iPluginFlags = plugin_flags();
 
-	precache_model(TEST_BEACON_MODEL);
+	precache_model(BEACON_MODEL);
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_precache() - Called", __BINARY__);
@@ -499,6 +501,10 @@ public plugin_cfg()
 
 	RegisterHam(Ham_Spawn, "player", "Event_PlayerSpawn_Pre");
 	RegisterHam(Ham_Spawn, "player", "HamForward_PlayerSpawn_Post", true);
+
+	// revive beacons are info_targets, these hooks ignore every info_target that isn't a beacon
+	RegisterHam(Ham_SC_IsRevivable, BEACON_CLASSNAME, "HamHook_Beacon_IsRevivable", false);
+	RegisterHam(Ham_SC_Revive, BEACON_CLASSNAME, "HamHook_Beacon_Revive", false);
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_cfg() - Done Hooking Events", __BINARY__);
@@ -886,7 +892,7 @@ public Event_PlayerKilled_Post(iClient)
 		return;
 
 	StoreDeathSafePosition(iClient);
-	SpawnTestBeacon(iClient);
+	SpawnReviveBeacon(iClient);
 
 	if(g_iSurvivalMode == SURVMODE_DISABLED)
 		return;
@@ -1548,6 +1554,11 @@ public Task_SampleSafePositions()
 	for(new iCursor = 0; iCursor < iPlayerCount; iCursor++)
 	{
 		new iClient = rgPlayers[iCursor];
+
+		// alive again, whatever way they came back (respawn wave, checkpoint, admin...), the beacon must go
+		if(g_hReviveBeacon[iClient])
+			RemoveReviveBeacon(iClient);
+
 		if(IsPlayerInSafeSpot(iClient, fOrigin))
 			PushSafePosition(iClient, fOrigin);
 	}
@@ -1765,41 +1776,42 @@ ResetSafePositions(iClient, bool:bClearDeathPos = true)
 	if(bClearDeathPos)
 	{
 		g_bHasDeathSafePos[iClient] = false;
-		RemoveTestBeacon(iClient);
+		RemoveReviveBeacon(iClient);
 	}
 }
 
 /**
- * TEMPORARY: spawns a placeholder beacon (info_target with the G-Man model) where
- * GetReviveBeaconPosition() says the revive beacon would go. For testing only.
+ * Spawns a revive beacon for a dead player where GetReviveBeaconPosition() says it should go.
+ * The beacon is an info_target flagged as a player ally that reports itself as revivable,
+ * so medics can revive it like a dead monster. Reviving it revives the player at that spot.
  *
  * @param iClient Player index
  *
  * @return void
  */
-SpawnTestBeacon(iClient)
+SpawnReviveBeacon(iClient)
 {
 	if(!IsValidUserIndex(iClient))
 		return;
 
-	RemoveTestBeacon(iClient);
+	RemoveReviveBeacon(iClient);
 
 	static Float:fPosition[3];
 	if(!GetReviveBeaconPosition(iClient, fPosition))
 	{
 		if(g_iPluginFlags & AMX_FLAG_DEBUG)
-			server_print("[DEBUG] %s::SpawnTestBeacon() - No position for client %d", __BINARY__, iClient);
+			server_print("[DEBUG] %s::SpawnReviveBeacon() - No position for client %d", __BINARY__, iClient);
 		return;
 	}
 
-	new iBeacon = engfunc(EngFunc_CreateNamedEntity, engfunc(EngFunc_AllocString, TEST_BEACON_CLASSNAME));
+	new iBeacon = engfunc(EngFunc_CreateNamedEntity, engfunc(EngFunc_AllocString, BEACON_CLASSNAME));
 	if(!pev_valid(iBeacon))
 		return;
 
-	set_pev(iBeacon, pev_targetname, TEST_BEACON_TARGETNAME);
+	set_pev(iBeacon, pev_targetname, BEACON_TARGETNAME);
 	dllfunc(DLLFunc_Spawn, iBeacon);
 
-	engfunc(EngFunc_SetModel, iBeacon, TEST_BEACON_MODEL);
+	engfunc(EngFunc_SetModel, iBeacon, BEACON_MODEL);
 
 	// fPosition is the player hull center, the model origin is at its feet
 	fPosition[2] -= 36.0;
@@ -1812,31 +1824,135 @@ SpawnTestBeacon(iClient)
 	set_pev(iBeacon, pev_framerate, 1.0);
 	set_pev(iBeacon, pev_animtime, get_gametime());
 
-	g_hTestBeacon[iClient] = iBeacon;
+	// "dead", so whatever looks for revivable bodies considers it
+	set_pev(iBeacon, pev_deadflag, DEAD_DEAD);
+	set_pev(iBeacon, pev_owner, iClient);
+
+	g_hReviveBeacon[iClient] = iBeacon;
+
+	// medics can only revive allies
+	ExecuteHamB(Ham_SC_SetPlayerAlly, iBeacon, true);
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-		server_print("[DEBUG] %s::SpawnTestBeacon() - Spawned beacon %d for client %d at %.1f %.1f %.1f", __BINARY__, iBeacon, iClient, fPosition[0], fPosition[1], fPosition[2]);
+		server_print("[DEBUG] %s::SpawnReviveBeacon() - Spawned beacon %d for client %d at %.1f %.1f %.1f", __BINARY__, iBeacon, iClient, fPosition[0], fPosition[1], fPosition[2]);
 }
 
 /**
- * TEMPORARY: removes the player's placeholder beacon, if any.
+ * Removes the player's revive beacon, if any.
+ * Flags it with FL_KILLME instead of removing it right away, because this can run
+ * inside a hook on the beacon itself (the medkit may still be using it this frame).
  *
  * @param iClient Player index
  *
  * @return void
  */
-RemoveTestBeacon(iClient)
+RemoveReviveBeacon(iClient)
 {
-	new iBeacon = g_hTestBeacon[iClient];
-	g_hTestBeacon[iClient] = 0;
+	new iBeacon = g_hReviveBeacon[iClient];
+	g_hReviveBeacon[iClient] = 0;
 
 	if(iBeacon > 0 && pev_valid(iBeacon))
 	{
 		new szTargetName[MAX_NAME_LENGTH];
 		pev(iBeacon, pev_targetname, szTargetName, charsmax(szTargetName));
-		if(equal(szTargetName, TEST_BEACON_TARGETNAME))
-			remove_entity(iBeacon);
+		if(equal(szTargetName, BEACON_TARGETNAME))
+		{
+			set_pev(iBeacon, pev_deadflag, DEAD_NO);
+			set_pev(iBeacon, pev_effects, pev(iBeacon, pev_effects) | EF_NODRAW);
+			set_pev(iBeacon, pev_flags, pev(iBeacon, pev_flags) | FL_KILLME);
+		}
 	}
+}
+
+/**
+ * Returns the player that owns a revive beacon.
+ *
+ * @param iEnt Entity index
+ *
+ * @return int Player index, 0 if the entity isn't a live beacon
+ */
+GetBeaconOwner(iEnt)
+{
+	if(iEnt <= MaxClients || !pev_valid(iEnt))
+		return 0;
+
+	for(new iClient = 1; iClient <= MaxClients; iClient++)
+	{
+		if(g_hReviveBeacon[iClient] == iEnt)
+			return iClient;
+	}
+
+	return 0;
+}
+
+/**
+ * Pre-hook for Ham_SC_IsRevivable on info_target. Beacons are always revivable.
+ *
+ * @param iEnt Entity index
+ *
+ * @return HAM_SUPERCEDE for beacons, HAM_IGNORED otherwise
+ */
+public HamHook_Beacon_IsRevivable(iEnt)
+{
+	if(!GetBeaconOwner(iEnt))
+		return HAM_IGNORED;
+
+	SetHamReturnInteger(1);
+	return HAM_SUPERCEDE;
+}
+
+/**
+ * Pre-hook for Ham_SC_Revive on info_target. When a medic revives a beacon,
+ * revive its owner instead and move them to where the beacon was.
+ *
+ * @param iEnt Entity index
+ *
+ * @return HAM_SUPERCEDE for beacons, HAM_IGNORED otherwise
+ */
+public HamHook_Beacon_Revive(iEnt)
+{
+	new iClient = GetBeaconOwner(iEnt);
+	if(!iClient)
+		return HAM_IGNORED;
+
+	if(g_iPluginFlags & AMX_FLAG_DEBUG)
+		server_print("[DEBUG] %s::HamHook_Beacon_Revive() - Beacon %d revived, owner is client %d", __BINARY__, iEnt, iClient);
+
+	// beacon model origin is at the feet, the player origin is the hull center
+	pev(iEnt, pev_origin, g_fBeaconRevivePos[iClient]);
+	g_fBeaconRevivePos[iClient][2] += 36.0;
+
+	RemoveReviveBeacon(iClient);
+
+	if(!is_user_connected(iClient) || is_user_alive(iClient))
+		return HAM_SUPERCEDE;
+
+	ExecuteHamB(Ham_SC_Revive, iClient);
+	TeleportToBeaconRevivePos(iClient);
+
+	// the revive may finish placing the player on a later frame, so move them again
+	RequestFrame("FrameNext_BeaconRevive_After", get_user_userid(iClient));
+
+	return HAM_SUPERCEDE;
+}
+
+public FrameNext_BeaconRevive_After(iUserId)
+{
+	new iClient = find_player_ex(FindPlayer_MatchUserId, iUserId);
+	if(!iClient || !is_user_alive(iClient))
+		return;
+
+	TeleportToBeaconRevivePos(iClient);
+
+	if(task_exists(TASKID_UNSTUCK+iClient))
+		remove_task(TASKID_UNSTUCK+iClient);
+	set_task(0.5, "Task_UnstuckPlayer", TASKID_UNSTUCK+iClient);
+}
+
+TeleportToBeaconRevivePos(iClient)
+{
+	engfunc(EngFunc_SetOrigin, iClient, g_fBeaconRevivePos[iClient]);
+	set_pev(iClient, pev_velocity, {0.0, 0.0, 0.0});
 }
 
 /**
