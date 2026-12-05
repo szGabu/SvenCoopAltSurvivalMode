@@ -46,6 +46,10 @@
 #define SF_RESPAWN_DEADONLY				2
 #define SF_RESPAWN_DONTMOVE				4
 
+#define SF_CHECKPOINT_REUSABLE 			1	//This checkpoint is reusable
+#define SF_CHECKPOINT_STARTINACTIVE		2	//This checkpoint starts disabled, trigger to enable
+#define SF_DONT_EQUIP_SPAWNED			4	//Disable spawned players from triggering game_player_equips
+
 /* Player Start Spawn Flags */
 #define SF_SPAWN_START_OFF				2
 
@@ -179,24 +183,9 @@ new bool:g_bIsValidReviveBeacon[MAX_PLAYERS+1] = { false, ... };
 new g_iRespawnTimeLeft = 0;
 new g_szSpawnPointLastTargetName[MAX_NAME_LENGTH];
 
-// plugin convars
-new g_cvarPluginEnabled;
-new g_cvarSurvivalMode;
-new g_cvarSurvivalMinPlayers;
-new g_cvarSurvivalStartDelay;
-new g_cvarSurvivalActSpawn;
-new g_cvarTimerMode;
-new g_cvarTimerAdvance;
-new g_cvarWaveMode;
-new g_cvarWaveExpMinTime;
-new g_cvarWaveTime;
-new g_cvarSpawnProtectTime;
-new g_cvarSpawnProtectShellThick;
-
 //native convars
 new g_cvarNativeSurvMinPlayers;
 new g_cvarNativeSurvMode;
-new g_cvarNativeSurvNextmap;
 new g_cvarNativeSurvRetries;
 new g_cvarNativeSurvStartDelay;
 new g_cvarNativeSurvStartOn;
@@ -223,45 +212,88 @@ new g_iSpawnProtectShellThick;
 new Array:g_rgAvailableSpawnPoints;
 new bool:g_bEmergencySpawning = false;
 
+new bool:g_bHasCustomActivator = false;
+new g_szCustomActivator[MAX_NAME_LENGTH] = "";
+
 /**
  * Initializes the plugin, registers commands and creates necessary ConVars.
  * Sets up all the configuration variables that control the plugin's behavior.
  *
  * @return void
  */
-public plugin_init()
+public plugin_precache()
 {
-	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-		server_print("[DEBUG] %s::plugin_init() - Called", __BINARY__);
+	bind_pcvar_num(create_cvar("amx_survival_enabled", "1", FCVAR_NONE, "Enables the plugin"), g_bPluginEnabled);
+	bind_pcvar_num(create_cvar("amx_survival_mode", "2", FCVAR_NONE, "Determines the mode of survival mode. 0 = Completely disable survival. 1 = Survival enabled, no respawns. 2 = Survival enabled, timer based."), g_iSurvivalMode);
+	bind_pcvar_num(create_cvar("amx_survival_min_players", "2", FCVAR_NONE, "Mininum amount of players to enable survival mode. Lowest possible value is 1, to always enable survival mode."), g_iSurvivalMinPlayers);
+	bind_pcvar_float(create_cvar("amx_survival_start_delay", "30", FCVAR_NONE, "How much time to wait before activating survival mode."), g_fSurvivalStartDelay);
+	bind_pcvar_num(create_cvar("amx_survival_activation_spawn", "1", FCVAR_NONE, "Determines if the plugin should spawn players whenever a spawn point is activated. (Most of the time these represent checkpoints)"), g_bSurvivalActSpawn);
+	bind_pcvar_num(create_cvar("amx_survival_timer_mode", "1", FCVAR_NONE, "Determines the behavior of the timer when the timer based survival is enabled. 0 = Fixed timer advance. 1 = Timer advances only when dealing damage"), g_iTimerMode);
+	bind_pcvar_float(create_cvar("amx_survival_timer_advance", "10.0", FCVAR_NONE, "Determines how much time the timer should advance when dealing damage. Only works with 'amx_survival_timer_mode 2', no effect otherwise"), g_fTimerAdvance);
+	bind_pcvar_num(create_cvar("amx_survival_wave_mode", "1", FCVAR_NONE, "If we are using the wave mode timer, how should the plugin calculate the time to respawn. 0 = Fixed defined time. 1 = Multiply 'amx_survival_wave_time' value per player. 2 = Exponential, using 'amx_survival_wave_time', for every player, add half. (starting from the second one)"), g_iWaveMode);
+	bind_pcvar_num(create_cvar("amx_survival_wave_exponential_min_value", "1", FCVAR_NONE, "When using the exponential method, this determines what should be the minimum value to add to the wave time."), g_iWaveMinTime);
+	bind_pcvar_float(create_cvar("amx_survival_wave_time", "25", FCVAR_NONE, "Time to wait before next spawn wave"), g_fWaveTime);
+	bind_pcvar_float(create_cvar("amx_survival_sp", "2", FCVAR_NONE, "Determines spawn protection. How much time players should be protected. 0 to disable spawn protection"), g_fSpawnProtectTime);
+	bind_pcvar_num(create_cvar("amx_survival_sp_shell_thick", "25", FCVAR_NONE, "If players are under the spawn protection effect, how thick should be the visible shield. 0 to disable shield."), g_iSpawnProtectShellThick);
 
-	register_plugin(PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_AUTHOR);
+	g_cvarNativeSurvMinPlayers = get_cvar_pointer("mp_survival_minplayers");
+	g_cvarNativeSurvMode = get_cvar_pointer("mp_survival_mode");
+	g_cvarNativeSurvRetries = get_cvar_pointer("mp_survival_retries");
+	g_cvarNativeSurvStartDelay = get_cvar_pointer("mp_survival_startdelay");
+	g_cvarNativeSurvStartOn = get_cvar_pointer("mp_survival_starton");
+	g_cvarNativeSurvSupported = get_cvar_pointer("mp_survival_supported");
+	g_cvarNativeSurvVoteAllow = get_cvar_pointer("mp_survival_voteallow");
 
-	g_cvarPluginEnabled = create_cvar("amx_survival_enabled", "1", FCVAR_NONE, "Enables the plugin");
-	g_cvarSurvivalMode = create_cvar("amx_survival_mode", "2", FCVAR_NONE, "Determines the mode of survival mode. 0 = Completely disable survival. 1 = Survival enabled, no respawns. 2 = Survival enabled, timer based.");
-	g_cvarSurvivalMinPlayers = create_cvar("amx_survival_min_players", "2", FCVAR_NONE, "Mininum amount of players to enable survival mode. Lowest possible value is 1, to always enable survival mode.");
-	g_cvarSurvivalStartDelay = create_cvar("amx_survival_start_delay", "30", FCVAR_NONE, "How much time to wait before activating survival mode.");
-	g_cvarSurvivalActSpawn = create_cvar("amx_survival_activation_spawn", "1", FCVAR_NONE, "Determines if the plugin should spawn players whenever a spawn point is activated. (Most of the time these represent checkpoints)");
-	g_cvarTimerMode = create_cvar("amx_survival_timer_mode", "1", FCVAR_NONE, "Determines the behavior of the timer when the timer based survival is enabled. 0 = Fixed timer advance. 1 = Timer advances only when dealing damage");
-	g_cvarTimerAdvance = create_cvar("amx_survival_timer_advance", "10.0", FCVAR_NONE, "Determines how much time the timer should advance when dealing damage. Only works with 'amx_survival_timer_mode 2', no effect otherwise");
-	g_cvarWaveMode = create_cvar("amx_survival_wave_mode", "1", FCVAR_NONE, "If we are using the wave mode timer, how should the plugin calculate the time to respawn. 0 = Fixed defined time. 1 = Multiply 'amx_survival_wave_time' value per player. 2 = Exponential, using 'amx_survival_wave_time', for every player, add half. (starting from the second one)");
-	g_cvarWaveExpMinTime = create_cvar("amx_survival_wave_exponential_min_value", "1", FCVAR_NONE, "When using the exponential method, this determines what should be the minimum value to add to the wave time.");
-	g_cvarWaveTime = create_cvar("amx_survival_wave_time", "25", FCVAR_NONE, "Time to wait before next spawn wave");
-	g_cvarSpawnProtectTime = create_cvar("amx_survival_sp", "2", FCVAR_NONE, "Determines spawn protection. How much time players should be protected. 0 to disable spawn protection");
-	g_cvarSpawnProtectShellThick = create_cvar("amx_survival_sp_shell_thick", "25", FCVAR_NONE, "If players are under the spawn protection effect, how thick should be the visible shield. 0 to disable shield.");
-
-	AutoExecConfig();
+	AutoExecConfig(true, "plugin-svencoop_altsurvival");
+	//I need to forceread the configuration right now, because AutoExecConfigs executes too late
+	new szConfigFolder[PLATFORM_MAX_PATH];
+	get_configsdir(szConfigFolder, charsmax(szConfigFolder));
+	server_cmd("exec %s/plugins/plugin-svencoop_altsurvival.cfg", szConfigFolder);
+	server_exec();
 
 	g_iPluginFlags = plugin_flags();
+
+	if(g_iPluginFlags & AMX_FLAG_DEBUG)
+		server_print("[DEBUG] %s::plugin_precache() - Called", __BINARY__);
+
+	register_plugin(PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_AUTHOR);
 
 	g_cvarObserverMode = get_cvar_pointer("mp_observer_mode");
 	g_cvarObserverCyclic = get_cvar_pointer("mp_observer_cyclic");
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-		server_print("[DEBUG] %s::plugin_init() - Pointers Ready", __BINARY__);
+		server_print("[DEBUG] %s::plugin_precache() - Pointers Ready", __BINARY__);
 
 	register_message(get_user_msgid("TextMsg"), "Message_TextMsg");
 
+	register_dictionary("svencoop_altsurvival.txt");
+
 	DisableNativeSurvival();
+}
+
+/**
+ * If the native surivival mode is enabled, the respawner checkpoints do not work. 
+ * This function makes that these checkpoints are usable, as they always exists regardless.
+ *
+ * @return void
+ */
+FixPointCheckpoints()
+{
+	if(g_iSurvivalMode == 0)
+		return;
+
+	new iEnt = 0;
+	while ((iEnt = find_ent_by_class(iEnt, "point_checkpoint")))
+	{
+		set_pev(iEnt, pev_health, 1.0);
+
+		static Float:fActivated = 0.0;
+		pev(iEnt, pev_frags, fActivated);
+		if(fActivated != 0.0)
+			set_pev(iEnt, pev_effects, pev(iEnt, pev_effects) | EF_NODRAW);
+		else 
+			set_pev(iEnt, pev_effects, pev(iEnt, pev_effects) & ~EF_NODRAW);
+	}
 }
 
 public plugin_end()
@@ -287,6 +319,13 @@ public plugin_end()
 		remove_task(TASKID_INFOACTIVATEDCOOLDOWN);
 	if(task_exists(TASKID_PLAYERSPAWN_POST_AFTER))
 		remove_task(TASKID_PLAYERSPAWN_POST_AFTER);
+
+	set_pcvar_bounds(g_cvarObserverCyclic, CvarBound_Upper, false, 0.0);
+	set_pcvar_bounds(g_cvarObserverCyclic, CvarBound_Lower, false, 0.0);
+	set_pcvar_bounds(g_cvarObserverMode, CvarBound_Upper, false, 0.0);
+	set_pcvar_bounds(g_cvarObserverMode, CvarBound_Lower, false, 0.0);
+	set_pcvar_num(g_cvarObserverCyclic, 0);
+	set_pcvar_num(g_cvarObserverMode, 0);
 
 	if(g_rgAvailableSpawnPoints)
 		ArrayDestroy(g_rgAvailableSpawnPoints);
@@ -315,24 +354,21 @@ public Message_TextMsg(iMsg, iType, iEntity)
 
 public DisableNativeSurvival()
 {
-	g_cvarNativeSurvMinPlayers = get_cvar_pointer("mp_survival_minplayers");
-	g_cvarNativeSurvMode = get_cvar_pointer("mp_survival_mode");
-	g_cvarNativeSurvNextmap = get_cvar_pointer("mp_survival_nextmap");
-	g_cvarNativeSurvRetries = get_cvar_pointer("mp_survival_retries");
-	g_cvarNativeSurvStartDelay = get_cvar_pointer("mp_survival_startdelay");
-	g_cvarNativeSurvStartOn = get_cvar_pointer("mp_survival_starton");
-	g_cvarNativeSurvSupported = get_cvar_pointer("mp_survival_supported");
-	g_cvarNativeSurvVoteAllow = get_cvar_pointer("mp_survival_voteallow");
-
-	set_pcvar_num(g_cvarNativeSurvMinPlayers, 0);
-	set_pcvar_num(g_cvarNativeSurvMode, 0);
-	set_pcvar_string(g_cvarNativeSurvNextmap, "");
-	set_pcvar_num(g_cvarNativeSurvRetries, 0);
-	set_pcvar_float(g_cvarNativeSurvStartDelay, 0.0);
-	set_pcvar_num(g_cvarNativeSurvStartOn, 0);
-	set_pcvar_num(g_cvarNativeSurvSupported, 0);
-	set_pcvar_num(g_cvarNativeSurvVoteAllow, 0);
-
+	set_pcvar_bounds(g_cvarNativeSurvMinPlayers, CvarBound_Upper, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvMinPlayers, CvarBound_Lower, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvMode, CvarBound_Upper, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvMode, CvarBound_Lower, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvRetries, CvarBound_Upper, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvRetries, CvarBound_Lower, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvStartDelay, CvarBound_Upper, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvStartDelay, CvarBound_Lower, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvStartOn, CvarBound_Upper, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvStartOn, CvarBound_Lower, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvSupported, CvarBound_Upper, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvSupported, CvarBound_Lower, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvVoteAllow, CvarBound_Upper, false, 0.0);
+	set_pcvar_bounds(g_cvarNativeSurvVoteAllow, CvarBound_Lower, false, 0.0);
+	
 	set_pcvar_bounds(g_cvarNativeSurvMinPlayers, CvarBound_Upper, true, 0.0);
 	set_pcvar_bounds(g_cvarNativeSurvMinPlayers, CvarBound_Lower, true, 0.0);
 	set_pcvar_bounds(g_cvarNativeSurvMode, CvarBound_Upper, true, 0.0);
@@ -376,19 +412,6 @@ public plugin_cfg()
 {
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_cfg() - Called", __BINARY__);
-
-	bind_pcvar_num(g_cvarPluginEnabled, g_bPluginEnabled);
-	bind_pcvar_num(g_cvarSurvivalMode, g_iSurvivalMode);
-	bind_pcvar_num(g_cvarSurvivalMinPlayers, g_iSurvivalMinPlayers);
-	bind_pcvar_float(g_cvarSurvivalStartDelay, g_fSurvivalStartDelay);
-	bind_pcvar_num(g_cvarSurvivalActSpawn, g_bSurvivalActSpawn);
-	bind_pcvar_num(g_cvarTimerMode, g_iTimerMode);
-	bind_pcvar_float(g_cvarTimerAdvance, g_fTimerAdvance);
-	bind_pcvar_num(g_cvarWaveMode, g_iWaveMode);
-	bind_pcvar_num(g_cvarWaveExpMinTime, g_iWaveMinTime);
-	bind_pcvar_float(g_cvarWaveTime, g_fWaveTime);
-	bind_pcvar_float(g_cvarSpawnProtectTime, g_fSpawnProtectTime);
-	bind_pcvar_num(g_cvarSpawnProtectShellThick, g_iSpawnProtectShellThick);
 
 	new bool:bSvenCoopNextmapperRunning = get_cvar_pointer("amx_sven_nextmapper_enabled") > 0;
 
@@ -453,14 +476,65 @@ public plugin_cfg()
 
 	SetupNeededEnts();
 	MapSpecificFixes();
+	LoadCustomActivator();
 	ImSureThereAreSpawns();
-
-	
 }
 
 public OnConfigsExecuted()
 {
 	register_cvar("amx_survival_version", PLUGIN_VERSION, FCVAR_SERVER);
+}
+
+LoadCustomActivator()
+{
+	new szMap[MAX_NAME_LENGTH];
+	get_mapname(szMap, charsmax(szMap));
+	new szDataDir[PLATFORM_MAX_PATH];
+	get_datadir(szDataDir, charsmax(szDataDir));
+	new szActivatorFilePath[PLATFORM_MAX_PATH];
+	new szDesiredDir[PLATFORM_MAX_PATH];
+	formatex(szDesiredDir, charsmax(szDesiredDir), "%s/survival_activators", szDataDir);
+	mkdir(szDesiredDir, _, true);
+	formatex(szActivatorFilePath, charsmax(szActivatorFilePath), "%s/survival_activators/%s.txt", szDataDir, szMap);
+	if(file_exists(szActivatorFilePath))
+	{
+		new hFile = fopen(szActivatorFilePath, "r");
+		if(hFile)
+		{
+			new szActivatorName[MAX_NAME_LENGTH];
+			fgets(hFile, szActivatorName, charsmax(szActivatorName));
+			fclose(hFile);
+
+			if(strlen(szActivatorName) > 0)
+			{
+				g_bHasCustomActivator = true;
+				copy(g_szCustomActivator, charsmax(g_szCustomActivator), szActivatorName);
+				new iEnt = 0;
+				while((iEnt = find_ent_by_tname(iEnt, g_szCustomActivator)))
+				{
+					RegisterHamFromEntity(Ham_Use, iEnt, "HamForward_ActivatorUse_Post", true);
+				}
+			}
+		}
+	}
+}
+
+public HamForward_ActivatorUse_Post(iEnt)
+{
+	if(g_bSurvivalEnabled)
+		return HAM_IGNORED;
+
+	new szThisTargetName[MAX_NAME_LENGTH];
+	pev(iEnt, pev_targetname, szThisTargetName, charsmax(szThisTargetName));
+	if(g_bHasCustomActivator && iEnt > 0 && equali(szThisTargetName, g_szCustomActivator))
+	{
+		if(g_iPluginFlags & AMX_FLAG_DEBUG)
+			server_print("[DEBUG] %s::HamForward_ActivatorUse_Post() - Custom Activator %s used", __BINARY__, g_szCustomActivator);
+
+		EnableSurvival();
+	}
+
+	return HAM_IGNORED;
 }
 
 MapSpecificFixes()
@@ -782,6 +856,9 @@ HandleLossOfPlayer(iClient)
 	if(g_iSurvivalMode == SURVMODE_DISABLED)
 		return;
 
+	if(g_bAllDead)
+		return;
+
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 	{
 		if(is_user_connected(iClient))
@@ -807,7 +884,7 @@ HandleLossOfPlayer(iClient)
 			if(g_iPluginFlags & AMX_FLAG_DEBUG)
 				server_print("[DEBUG] %s::Event_PlayerKilled_Post() - No more living players, ending game.", __BINARY__);
 
-			client_print(0, print_chat, "No more players alive. Game over.");
+			client_print(0, print_chat, "%L", LANG_PLAYER, random(100) <= 80 ? "SVENALTSRV_GAME_OVER" : "SVENALTSRV_GAME_OVER_SASSY");
 			g_bAllDead = true;
 			set_task(5.0, "TriggerVoteEntity", TASKID_TRIGGERVOTEENTITY);
 		}
@@ -991,7 +1068,6 @@ public Task_ClockFunction()
 		return;
 	}
 	
-	new sHud[125];
 	if(g_iTimerMode == TIMERMODE_DAMAGE && !g_bDamagedRecently)
 		set_hudmessage(255,0,0,0.5,0.8,0,1.0,2.0,0.0,0.0,10);
 	else 
@@ -1000,8 +1076,7 @@ public Task_ClockFunction()
 		g_iRespawnTimeLeft--;
 	}
 
-	formatex(sHud, charsmax(sHud), "Reinforcements will arrive in ^n%i seconds!", g_iRespawnTimeLeft);
-	show_hudmessage(0, sHud);
+	show_hudmessage(0, "%L", LANG_PLAYER, "SVENALTSRV_REINFORCEMENTS_HUD", g_iRespawnTimeLeft);
 	
 	if(g_iRespawnTimeLeft == 0)
 		ReinforcementsArrived();
@@ -1032,7 +1107,7 @@ public CallForReinforcements()
 	new iDeadPlayers = get_playersnum_ex(GetPlayers_ExcludeAlive);
 
 	if(iDeadPlayers >= 1)
-		client_print(0, print_chat, "Reinforcements will arrive in %i seconds!", g_iRespawnTimeLeft);
+		client_print(0, print_chat, "%L", LANG_PLAYER, "SVENALTSRV_REINFORCEMENTS_ANN", g_iRespawnTimeLeft);
 	else
 		g_bWaveIncoming = false;
 }
@@ -1054,7 +1129,7 @@ public ReinforcementsArrived()
 
 		if(iDeadPlayers > 0)
 		{
-			client_print(0, print_chat, "Reinforcements have arrived!");
+			client_print(0, print_chat, "%L", LANG_PLAYER, "SVENALTSRV_REINFORCEMENTS_ARR");
 			RespawnAllPlayers();
 		}
 		g_bWaveIncoming = false;
@@ -1147,6 +1222,9 @@ SurvivalActivateNow()
 			server_print("[DEBUG] %s::SurvivalActivateNow() - g_bSurvivalEnabled is %b", __BINARY__, g_bSurvivalEnabled);
 		}
 
+		if(g_bHasCustomActivator)
+			return;
+
 		if(!g_bSurvivalEnabled && iPlayersNum >= g_iSurvivalMinPlayers)
 		{
 			if(!task_exists(TASKID_ENABLESURVIVAL))
@@ -1155,15 +1233,15 @@ SurvivalActivateNow()
 					server_print("[DEBUG] %s::SurvivalActivateNow() - I want to enable survival mode", __BINARY__);
 					
 				new iEnableSurvivalTime = floatround(g_fSurvivalStartDelay);
-				client_print(0, print_chat, "Enabling survival mode in %d seconds", iEnableSurvivalTime);
-				server_print("Enabling survival mode in %d seconds", iEnableSurvivalTime);
-				client_print(0, print_center, "Enabling survival mode in %d seconds", iEnableSurvivalTime);
+				client_print(0, print_chat, "%L", LANG_PLAYER, "SVENALTSRV_SURV_ENABLING", iEnableSurvivalTime);
+				server_print("%L", LANG_SERVER, "SVENALTSRV_SURV_ENABLING", iEnableSurvivalTime);
+				client_print(0, print_center, "%L", LANG_PLAYER, "SVENALTSRV_SURV_ENABLING", iEnableSurvivalTime);
 				set_task(g_fSurvivalStartDelay, "Task_EnableSurvival", TASKID_ENABLESURVIVAL);
 			}
 		}
 		else if(!g_bSurvivalEnabled)
 		{
-			client_print(0, print_chat, "Not enough players to activate survival mode. Minimum %d", g_iSurvivalMinPlayers);
+			client_print(0, print_chat, "%L", LANG_PLAYER, "SVENALTSRV_SURV_CANT", g_iSurvivalMinPlayers);
 
 			if(task_exists(TASKID_ENABLESURVIVAL))
 				remove_task(TASKID_ENABLESURVIVAL);
@@ -1182,14 +1260,22 @@ public Task_EnableSurvival()
 	new iPlayersNum = get_playersnum_ex();
 
 	if(iPlayersNum > 0)
-	{
-		RespawnAllPlayers();
-		client_print(0, print_chat, "Survival mode enabled. No more respawning allowed!");
-		client_print(0, print_center, "Survival mode enabled.^nNo more respawning allowed!");
-		set_pcvar_bool(g_cvarObserverMode, true);
-		set_pcvar_bool(g_cvarObserverCyclic, true);
-		g_bSurvivalEnabled = true;
-	}
+		EnableSurvival();
+}
+
+EnableSurvival()
+{
+	RespawnAllPlayers();
+	client_print(0, print_chat, "%L", LANG_PLAYER, "SVENALTSRV_SURV_ENABLED");
+	client_print(0, print_center, "%L", LANG_PLAYER, "SVENALTSRV_SURV_ENABLED_CENTER");
+	set_pcvar_bounds(g_cvarObserverCyclic, CvarBound_Upper, true, 1.0);
+	set_pcvar_bounds(g_cvarObserverCyclic, CvarBound_Lower, true, 1.0);
+	set_pcvar_bounds(g_cvarObserverMode, CvarBound_Upper, true, 1.0);
+	set_pcvar_bounds(g_cvarObserverMode, CvarBound_Lower, true, 1.0);
+	set_pcvar_bool(g_cvarObserverMode, true);
+	set_pcvar_bool(g_cvarObserverCyclic, true);
+	g_bSurvivalEnabled = true;
+	FixPointCheckpoints();
 }
 
 /**
@@ -1320,13 +1406,13 @@ public Command_RespawnDeadPlayers(iClient, iLevel, iCommandId)
 
 	if(iDeadPlayers == 0)
 	{
-		client_print(iClient, print_console, "There's no one to respawn.^n");
+		client_print(iClient, print_console, "%L", iClient, "SVENALTSRV_SURV_RESPAWN_NOONE");
 		return PLUGIN_HANDLED;
 	}
 
 	RespawnAllPlayers();
 	g_bWaveIncoming = false;
-	client_print(0, print_center, "An admin has spawned everyone!");
+	client_print(0, print_center, "%L", LANG_PLAYER, "SVENALTSRV_SURV_RESPAWN");
 
 	return PLUGIN_HANDLED;
 }

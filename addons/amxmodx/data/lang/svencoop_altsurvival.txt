@@ -1,0 +1,298 @@
+[en]
+SVENALTSRV_SURV_ENABLED = Survival mode enabled. No more respawning allowed!
+SVENALTSRV_SURV_ENABLED_CENTER = Survival mode enabled^nNo more respawning allowed
+SVENALTSRV_SURV_RESPAWN = An admin has spawned everyone!
+SVENALTSRV_SURV_RESPAWN_NOONE = There's no one to respawn.^n
+SVENALTSRV_SURV_ENABLING = Enabling survival mode in %d seconds.
+SVENALTSRV_SURV_CANT = Not enough players to activate survival mode. Minimum %d.
+SVENALTSRV_GAME_OVER = No more players alive. Game over.
+SVENALTSRV_GAME_OVER_SASSY = No more players alive. Skill Issue.
+SVENALTSRV_REINFORCEMENTS_ANN = Reinforcements will arrive in %i seconds!
+SVENALTSRV_REINFORCEMENTS_ARR = Reinforcements have arrived!
+SVENALTSRV_REINFORCEMENTS_HUD = Reinforcements will arrive in ^n%i seconds!
+
+[es]
+SVENALTSRV_SURV_ENABLED = Modo supervivencia activado. Reapariciones desactivadas.
+SVENALTSRV_SURV_ENABLED_CENTER = Modo supervivencia activado^nReapariciones desactivadas
+SVENALTSRV_SURV_RESPAWN = Un administrador ha hecho reaparecer a todos
+SVENALTSRV_SURV_RESPAWN_NOONE = No hay nadie a quien hacer reaparecer.^n
+SVENALTSRV_SURV_ENABLING = Activando el modo supervivencia^nen %d segundos.
+SVENALTSRV_SURV_CANT = No hay suficientes jugadores para activar el modo supervivencia. Mínimo: %d.
+SVENALTSRV_GAME_OVER = No quedan jugadores vivos. Fin de la partida.
+SVENALTSRV_GAME_OVER_SASSY = No quedan jugadores vivos. Falta de habilidad.
+SVENALTSRV_REINFORCEMENTS_ANN = ¡Los refuerzos llegarán en %i segundos!
+SVENALTSRV_REINFORCEMENTS_ARR = ¡Los refuerzos han llegado!
+SVENALTSRV_REINFORCEMENTS_HUD = Llegan refuerzos en ^n%i segundos
+
+[pt]
+SVENALTSRV_SURV_ENABLED = Modo de sobrevivência ativado. Não é mais permitido renascer!
+SVENALTSRV_SURV_ENABLED_CENTER = Modo de sobrevivência ativado^nNão é mais permitido renascer
+SVENALTSRV_SURV_RESPAWN = Um administrador fez todos renascerem!
+SVENALTSRV_SURV_RESPAWN_NOONE = Não há ninguém para fazer renascer.^n
+SVENALTSRV_SURV_ENABLING = Ativando o modo de sobrevivência^nem %d segundos.
+SVENALTSRV_SURV_CANT = Jogadores insuficientes para ativar o modo de sobrevivência. Mínimo: %d.
+SVENALTSRV_GAME_OVER = Não há mais jogadores vivos. Fim de jogo.
+SVENALTSRV_GAME_OVER_SASSY = Não há mais jogadores vivos. Problema de habilidade.
+SVENALTSRV_REINFORCEMENTS_ANN = Os reforços chegarão em %i segundos!
+SVENALTSRV_REINFORCEMENTS_ARR = Os reforços chegaram!
+SVENALTSRV_REINFORCEMENTS_HUD = Os reforços chegarão em ^n%i segundos!
+
+[de]
+SVENALTSRV_SURV_ENABLED = Überlebensmodus aktiviert. Kein Respawn mehr erlaubt!
+SVENALTSRV_SURV_ENABLED_CENTER = Überlebensmodus aktiviert^nKein Respawn mehr erlaubt
+SVENALTSRV_SURV_RESPAWN = Ein Admin hat alle respawnt!
+SVENALTSRV_SURV_RESPAWN_NOONE = Es gibt niemanden zum Respawnen.^n
+SVENALTSRV_SURV_ENABLING = Überlebensmodus wird in^n%d Sekunden aktiviert.
+SVENALTSRV_SURV_CANT = Nicht genug Spieler, um den Überlebensmodus zu aktivieren. Minimum: %d.
+SVENALTSRV_GAME_OVER = Keine Spieler mehr am Leben. Spiel vorbei.
+SVENALTSRV_GAME_OVER_SASSY = Keine Spieler mehr am Leben. Skill-Issue.
+SVENALTSRV_REINFORCEMENTS_ANN = Verstärkung trifft in %i Sekunden ein!
+SVENALTSRV_REINFORCEMENTS_ARR = Die Verstärkung ist eingetroffen!
+SVENALTSRV_REINFORCEMENTS_HUD = Verstärkung trifft in ^n%i Sekunden ein!
+
+[sr]
+SVENALTSRV_SURV_ENABLED = Režim preživljavanja je omogućen. Više nije dozvoljeno ponovno rođenje!
+SVENALTSRV_SURV_ENABLED_CENTER = Režim preživljavanja je omogućen^nViše nije dozvoljeno ponovno rođenje
+SVENALTSRV_SURV_RESPAWN = Admin je oživeo sve!
+SVENALTSRV_SURV_RESPAWN_NOONE = Nema nikoga za oživljavanje.^n
+SVENALTSRV_SURV_ENABLING = Režim preživljavanja se^nuključuje za %d sekundi.
+SVENALTSRV_SURV_CANT = Nema dovoljno igrača za aktiviranje režima preživljavanja. Minimum: %d.
+SVENALTSRV_GAME_OVER = Nema više živih igrača. Kraj igre.
+SVENALTSRV_GAME_OVER_SASSY = Nema više živih igrača. Problem s veštinom.
+SVENALTSRV_REINFORCEMENTS_ANN = Pojačanje stiže za %i sekundi!
+SVENALTSRV_REINFORCEMENTS_ARR = Pojačanje je stiglo!
+SVENALTSRV_REINFORCEMENTS_HUD = Pojačanje stiže za ^n%i sekundi!
+
+[sv]
+SVENALTSRV_SURV_ENABLED = Överlevnadsläge aktiverat. Ingen mer respawn tillåten!
+SVENALTSRV_SURV_ENABLED_CENTER = Överlevnadsläge aktiverat^nIngen mer respawn tillåten
+SVENALTSRV_SURV_RESPAWN = En admin har respawnat alla!
+SVENALTSRV_SURV_RESPAWN_NOONE = Det finns ingen att respawna.^n
+SVENALTSRV_SURV_ENABLING = Aktiverar överlevnadsläge^nom %d sekunder.
+SVENALTSRV_SURV_CANT = Inte tillräckligt med spelare för att aktivera överlevnadsläge. Minst %d.
+SVENALTSRV_GAME_OVER = Inga spelare kvar i livet. Spelet är över.
+SVENALTSRV_GAME_OVER_SASSY = Inga spelare kvar i livet. Skill issue.
+SVENALTSRV_REINFORCEMENTS_ANN = Förstärkningar anländer om %i sekunder!
+SVENALTSRV_REINFORCEMENTS_ARR = Förstärkningarna har anlänt!
+SVENALTSRV_REINFORCEMENTS_HUD = Förstärkningar anländer om ^n%i sekunder!
+
+[fr]
+SVENALTSRV_SURV_ENABLED = Mode survie activé. Plus aucune réapparition autorisée !
+SVENALTSRV_SURV_ENABLED_CENTER = Mode survie activé^nPlus aucune réapparition autorisée
+SVENALTSRV_SURV_RESPAWN = Un administrateur a fait réapparaître tout le monde !
+SVENALTSRV_SURV_RESPAWN_NOONE = Il n'y a personne à faire réapparaître.^n
+SVENALTSRV_SURV_ENABLING = Activation du mode survie^ndans %d secondes.
+SVENALTSRV_SURV_CANT = Pas assez de joueurs pour activer le mode survie. Minimum : %d.
+SVENALTSRV_GAME_OVER = Plus aucun joueur en vie. Partie terminée.
+SVENALTSRV_GAME_OVER_SASSY = Plus aucun joueur en vie. Problème de skill.
+SVENALTSRV_REINFORCEMENTS_ANN = Les renforts arriveront dans %i secondes !
+SVENALTSRV_REINFORCEMENTS_ARR = Les renforts sont arrivés !
+SVENALTSRV_REINFORCEMENTS_HUD = Les renforts arriveront dans ^n%i secondes !
+
+[tr]
+SVENALTSRV_SURV_ENABLED = Hayatta kalma modu etkinleştirildi. Artık yeniden doğmak yasak!
+SVENALTSRV_SURV_ENABLED_CENTER = Hayatta kalma modu etkinleştirildi^nArtık yeniden doğmak yasak
+SVENALTSRV_SURV_RESPAWN = Bir yönetici herkesi yeniden doğurdu!
+SVENALTSRV_SURV_RESPAWN_NOONE = Yeniden doğurulacak kimse yok.^n
+SVENALTSRV_SURV_ENABLING = Hayatta kalma modu %d saniye^niçinde etkinleştirilecek.
+SVENALTSRV_SURV_CANT = Hayatta kalma modunu etkinleştirmek için yeterli oyuncu yok. En az %d.
+SVENALTSRV_GAME_OVER = Hayatta kalan oyuncu kalmadı. Oyun bitti.
+SVENALTSRV_GAME_OVER_SASSY = Hayatta kalan oyuncu kalmadı. Beceri sorunu.
+SVENALTSRV_REINFORCEMENTS_ANN = Takviye kuvvetler %i saniye içinde gelecek!
+SVENALTSRV_REINFORCEMENTS_ARR = Takviye kuvvetler geldi!
+SVENALTSRV_REINFORCEMENTS_HUD = Takviye kuvvetler ^n%i saniye içinde gelecek!
+
+[cz]
+SVENALTSRV_SURV_ENABLED = Režim přežití je zapnut. Další respawn už není povolen!
+SVENALTSRV_SURV_ENABLED_CENTER = Režim přežití je zapnut^nDalší respawn už není povolen
+SVENALTSRV_SURV_RESPAWN = Admin oživil všechny!
+SVENALTSRV_SURV_RESPAWN_NOONE = Není koho oživit.^n
+SVENALTSRV_SURV_ENABLING = Režim přežití se zapne^nza %d sekund.
+SVENALTSRV_SURV_CANT = Nedostatek hráčů pro aktivaci režimu přežití. Minimum: %d.
+SVENALTSRV_GAME_OVER = Nezůstali žádní živí hráči. Konec hry.
+SVENALTSRV_GAME_OVER_SASSY = Nezůstali žádní živí hráči. Problém ve skillu.
+SVENALTSRV_REINFORCEMENTS_ANN = Posily dorazí za %i sekund!
+SVENALTSRV_REINFORCEMENTS_ARR = Posily dorazily!
+SVENALTSRV_REINFORCEMENTS_HUD = Posily dorazí za ^n%i sekund!
+
+[nl]
+SVENALTSRV_SURV_ENABLED = Overlevingsmodus ingeschakeld. Respawnen is niet langer toegestaan!
+SVENALTSRV_SURV_ENABLED_CENTER = Overlevingsmodus ingeschakeld^nRespawnen is niet langer toegestaan
+SVENALTSRV_SURV_RESPAWN = Een admin heeft iedereen laten respawnen!
+SVENALTSRV_SURV_RESPAWN_NOONE = Er is niemand om te respawnen.^n
+SVENALTSRV_SURV_ENABLING = Overlevingsmodus wordt over^n%d seconden ingeschakeld.
+SVENALTSRV_SURV_CANT = Niet genoeg spelers om de overlevingsmodus te activeren. Minimaal %d.
+SVENALTSRV_GAME_OVER = Geen spelers meer in leven. Game over.
+SVENALTSRV_GAME_OVER_SASSY = Geen spelers meer in leven. Skill issue.
+SVENALTSRV_REINFORCEMENTS_ANN = Versterking arriveert over %i seconden!
+SVENALTSRV_REINFORCEMENTS_ARR = De versterking is aangekomen!
+SVENALTSRV_REINFORCEMENTS_HUD = Versterking arriveert over ^n%i seconden!
+
+[pl]
+SVENALTSRV_SURV_ENABLED = Tryb przetrwania włączony. Odradzanie się nie jest już dozwolone!
+SVENALTSRV_SURV_ENABLED_CENTER = Tryb przetrwania włączony^nOdradzanie się nie jest już dozwolone
+SVENALTSRV_SURV_RESPAWN = Administrator odrodził wszystkich!
+SVENALTSRV_SURV_RESPAWN_NOONE = Nie ma nikogo do odrodzenia.^n
+SVENALTSRV_SURV_ENABLING = Tryb przetrwania zostanie^nwłączony za %d sekund.
+SVENALTSRV_SURV_CANT = Za mało graczy, aby aktywować tryb przetrwania. Minimum: %d.
+SVENALTSRV_GAME_OVER = Nie ma już żywych graczy. Koniec gry.
+SVENALTSRV_GAME_OVER_SASSY = Nie ma już żywych graczy. Brak skilla.
+SVENALTSRV_REINFORCEMENTS_ANN = Posiłki przybędą za %i sekund!
+SVENALTSRV_REINFORCEMENTS_ARR = Posiłki przybyły!
+SVENALTSRV_REINFORCEMENTS_HUD = Posiłki przybędą za ^n%i sekund!
+
+[da]
+SVENALTSRV_SURV_ENABLED = Overlevelsestilstand aktiveret. Ikke mere respawning tilladt!
+SVENALTSRV_SURV_ENABLED_CENTER = Overlevelsestilstand aktiveret^nIkke mere respawning tilladt
+SVENALTSRV_SURV_RESPAWN = En admin har respawnet alle!
+SVENALTSRV_SURV_RESPAWN_NOONE = Der er ingen at respawne.^n
+SVENALTSRV_SURV_ENABLING = Aktiverer overlevelsestilstand^nom %d sekunder.
+SVENALTSRV_SURV_CANT = Ikke nok spillere til at aktivere overlevelsestilstand. Minimum %d.
+SVENALTSRV_GAME_OVER = Ingen spillere i live. Spillet er slut.
+SVENALTSRV_GAME_OVER_SASSY = Ingen spillere i live. Skill issue.
+SVENALTSRV_REINFORCEMENTS_ANN = Forstærkninger ankommer om %i sekunder!
+SVENALTSRV_REINFORCEMENTS_ARR = Forstærkningerne er ankommet!
+SVENALTSRV_REINFORCEMENTS_HUD = Forstærkninger ankommer om ^n%i sekunder!
+
+[bg]
+SVENALTSRV_SURV_ENABLED = Режимът за оцеляване е активиран. Повече не е позволено прераждане!
+SVENALTSRV_SURV_ENABLED_CENTER = Режимът за оцеляване е активиран^nПовече не е позволено прераждане
+SVENALTSRV_SURV_RESPAWN = Администратор възроди всички!
+SVENALTSRV_SURV_RESPAWN_NOONE = Няма кого да се възроди.^n
+SVENALTSRV_SURV_ENABLING = Режимът за оцеляване ще се активира^nслед %d секунди.
+SVENALTSRV_SURV_CANT = Няма достатъчно играчи за активиране на режима за оцеляване. Минимум: %d.
+SVENALTSRV_GAME_OVER = Няма повече живи играчи. Край на играта.
+SVENALTSRV_GAME_OVER_SASSY = Няма повече живи играчи. Проблем с уменията.
+SVENALTSRV_REINFORCEMENTS_ANN = Подкреплението пристига след %i секунди!
+SVENALTSRV_REINFORCEMENTS_ARR = Подкреплението пристигна!
+SVENALTSRV_REINFORCEMENTS_HUD = Подкреплението пристига след ^n%i секунди!
+
+[ro]
+SVENALTSRV_SURV_ENABLED = Modul de supraviețuire este activat. Nu mai este permisă reapariția!
+SVENALTSRV_SURV_ENABLED_CENTER = Modul de supraviețuire este activat^nNu mai este permisă reapariția
+SVENALTSRV_SURV_RESPAWN = Un administrator a făcut ca toată lumea să reapară!
+SVENALTSRV_SURV_RESPAWN_NOONE = Nu există nimeni care să reapară.^n
+SVENALTSRV_SURV_ENABLING = Modul de supraviețuire se^nactivează în %d secunde.
+SVENALTSRV_SURV_CANT = Nu sunt suficienți jucători pentru a activa modul de supraviețuire. Minimum %d.
+SVENALTSRV_GAME_OVER = Nu mai sunt jucători în viață. Joc terminat.
+SVENALTSRV_GAME_OVER_SASSY = Nu mai sunt jucători în viață. Lipsă de skill.
+SVENALTSRV_REINFORCEMENTS_ANN = Întăririle vor sosi în %i secunde!
+SVENALTSRV_REINFORCEMENTS_ARR = Întăririle au sosit!
+SVENALTSRV_REINFORCEMENTS_HUD = Întăririle vor sosi în ^n%i secunde!
+
+[hu]
+SVENALTSRV_SURV_ENABLED = Túlélő mód engedélyezve. Újraéledés már nem lehetséges!
+SVENALTSRV_SURV_ENABLED_CENTER = Túlélő mód engedélyezve^nÚjraéledés már nem lehetséges
+SVENALTSRV_SURV_RESPAWN = Egy admin mindenkit újraélesztett!
+SVENALTSRV_SURV_RESPAWN_NOONE = Nincs kit újraéleszteni.^n
+SVENALTSRV_SURV_ENABLING = Túlélő mód engedélyezése^n%d másodperc múlva.
+SVENALTSRV_SURV_CANT = Nincs elég játékos a túlélő mód aktiválásához. Minimum: %d.
+SVENALTSRV_GAME_OVER = Nincs több életben lévő játékos. Vége a játéknak.
+SVENALTSRV_GAME_OVER_SASSY = Nincs több életben lévő játékos. Skill issue.
+SVENALTSRV_REINFORCEMENTS_ANN = Az erősítés %i másodperc múlva megérkezik!
+SVENALTSRV_REINFORCEMENTS_ARR = Az erősítés megérkezett!
+SVENALTSRV_REINFORCEMENTS_HUD = Az erősítés ^n%i másodperc múlva megérkezik!
+
+[lt]
+SVENALTSRV_SURV_ENABLED = Išgyvenimo režimas įjungtas. Daugiau atgimti nebegalima!
+SVENALTSRV_SURV_ENABLED_CENTER = Išgyvenimo režimas įjungtas^nDaugiau atgimti nebegalima
+SVENALTSRV_SURV_RESPAWN = Administratorius prikėlė visus!
+SVENALTSRV_SURV_RESPAWN_NOONE = Nėra ko prikelti.^n
+SVENALTSRV_SURV_ENABLING = Išgyvenimo režimas bus^nįjungtas po %d sekundžių.
+SVENALTSRV_SURV_CANT = Per mažai žaidėjų išgyvenimo režimui įjungti. Minimumas: %d.
+SVENALTSRV_GAME_OVER = Gyvų žaidėjų nebėra. Žaidimas baigtas.
+SVENALTSRV_GAME_OVER_SASSY = Gyvų žaidėjų nebėra. Įgūdžių problema.
+SVENALTSRV_REINFORCEMENTS_ANN = Pastiprinimas atvyks po %i sekundžių!
+SVENALTSRV_REINFORCEMENTS_ARR = Pastiprinimas atvyko!
+SVENALTSRV_REINFORCEMENTS_HUD = Pastiprinimas atvyks po ^n%i sekundžių!
+
+[sk]
+SVENALTSRV_SURV_ENABLED = Režim prežitia je zapnutý. Ďalší respawn už nie je povolený!
+SVENALTSRV_SURV_ENABLED_CENTER = Režim prežitia je zapnutý^nĎalší respawn už nie je povolený
+SVENALTSRV_SURV_RESPAWN = Admin oživil všetkých!
+SVENALTSRV_SURV_RESPAWN_NOONE = Nie je koho oživiť.^n
+SVENALTSRV_SURV_ENABLING = Režim prežitia sa^nzapne o %d sekúnd.
+SVENALTSRV_SURV_CANT = Nedostatok hráčov na aktiváciu režimu prežitia. Minimum: %d.
+SVENALTSRV_GAME_OVER = Nezostali žiadni živí hráči. Koniec hry.
+SVENALTSRV_GAME_OVER_SASSY = Nezostali žiadni živí hráči. Problém so skillom.
+SVENALTSRV_REINFORCEMENTS_ANN = Posily dorazia o %i sekúnd!
+SVENALTSRV_REINFORCEMENTS_ARR = Posily dorazili!
+SVENALTSRV_REINFORCEMENTS_HUD = Posily dorazia o ^n%i sekúnd!
+
+[mk]
+SVENALTSRV_SURV_ENABLED = Режимот за преживување е овозможен. Повеќе не е дозволено повторно раѓање!
+SVENALTSRV_SURV_ENABLED_CENTER = Режимот за преживување е овозможен^nПовеќе не е дозволено повторно раѓање
+SVENALTSRV_SURV_RESPAWN = Администратор ги оживеа сите!
+SVENALTSRV_SURV_RESPAWN_NOONE = Нема кого да се оживее.^n
+SVENALTSRV_SURV_ENABLING = Режимот за преживување ќе се^nовозможи за %d секунди.
+SVENALTSRV_SURV_CANT = Нема доволно играчи за активирање на режимот за преживување. Минимум: %d.
+SVENALTSRV_GAME_OVER = Нема повеќе живи играчи. Крај на играта.
+SVENALTSRV_GAME_OVER_SASSY = Нема повеќе живи играчи. Проблем со вештината.
+SVENALTSRV_REINFORCEMENTS_ANN = Засилувањето пристигнува за %i секунди!
+SVENALTSRV_REINFORCEMENTS_ARR = Засилувањето пристигна!
+SVENALTSRV_REINFORCEMENTS_HUD = Засилувањето пристигнува за ^n%i секунди!
+
+[hr]
+SVENALTSRV_SURV_ENABLED = Način preživljavanja je omogućen. Ponovno oživljavanje više nije dopušteno!
+SVENALTSRV_SURV_ENABLED_CENTER = Način preživljavanja je omogućen^nPonovno oživljavanje više nije dopušteno
+SVENALTSRV_SURV_RESPAWN = Admin je oživio sve!
+SVENALTSRV_SURV_RESPAWN_NOONE = Nema koga oživjeti.^n
+SVENALTSRV_SURV_ENABLING = Način preživljavanja bit^nće omogućen za %d sekundi.
+SVENALTSRV_SURV_CANT = Nema dovoljno igrača za aktiviranje načina preživljavanja. Minimum: %d.
+SVENALTSRV_GAME_OVER = Nema više živih igrača. Kraj igre.
+SVENALTSRV_GAME_OVER_SASSY = Nema više živih igrača. Problem s vještinom.
+SVENALTSRV_REINFORCEMENTS_ANN = Pojačanje stiže za %i sekundi!
+SVENALTSRV_REINFORCEMENTS_ARR = Pojačanje je stiglo!
+SVENALTSRV_REINFORCEMENTS_HUD = Pojačanje stiže za ^n%i sekundi!
+
+[bs]
+SVENALTSRV_SURV_ENABLED = Način preživljavanja je omogućen. Ponovno oživljavanje više nije dozvoljeno!
+SVENALTSRV_SURV_ENABLED_CENTER = Način preživljavanja je omogućen^nPonovno oživljavanje više nije dozvoljeno
+SVENALTSRV_SURV_RESPAWN = Admin je oživio sve!
+SVENALTSRV_SURV_RESPAWN_NOONE = Nema koga oživjeti.^n
+SVENALTSRV_SURV_ENABLING = Način preživljavanja će biti^nomogućen za %d sekundi.
+SVENALTSRV_SURV_CANT = Nema dovoljno igrača za aktiviranje načina preživljavanja. Minimum: %d.
+SVENALTSRV_GAME_OVER = Nema više živih igrača. Kraj igre.
+SVENALTSRV_GAME_OVER_SASSY = Nema više živih igrača. Problem s vještinom.
+SVENALTSRV_REINFORCEMENTS_ANN = Pojačanje stiže za %i sekundi!
+SVENALTSRV_REINFORCEMENTS_ARR = Pojačanje je stiglo!
+SVENALTSRV_REINFORCEMENTS_HUD = Pojačanje stiže za ^n%i sekundi!
+
+[ru]
+SVENALTSRV_SURV_ENABLED = Режим выживания включён. Возрождение больше недоступно!
+SVENALTSRV_SURV_ENABLED_CENTER = Режим выживания включён^nВозрождение больше недоступно
+SVENALTSRV_SURV_RESPAWN = Администратор возродил всех!
+SVENALTSRV_SURV_RESPAWN_NOONE = Некого возрождать.^n
+SVENALTSRV_SURV_ENABLING = Режим выживания будет^nвключён через %d сек.
+SVENALTSRV_SURV_CANT = Недостаточно игроков для включения режима выживания. Минимум: %d.
+SVENALTSRV_GAME_OVER = Живых игроков не осталось. Игра окончена.
+SVENALTSRV_GAME_OVER_SASSY = Живых игроков не осталось. Нехватка скилла.
+SVENALTSRV_REINFORCEMENTS_ANN = Подкрепление прибудет через %i сек.!
+SVENALTSRV_REINFORCEMENTS_ARR = Подкрепление прибыло!
+SVENALTSRV_REINFORCEMENTS_HUD = Подкрепление прибудет через ^n%i сек.!
+
+[cn]
+SVENALTSRV_SURV_ENABLED = 生存模式已启用。不再允许重生！
+SVENALTSRV_SURV_ENABLED_CENTER = 生存模式已启用^n不再允许重生
+SVENALTSRV_SURV_RESPAWN = 管理员已让所有人重生！
+SVENALTSRV_SURV_RESPAWN_NOONE = 没有可重生的玩家。^n
+SVENALTSRV_SURV_ENABLING = 将在 %d 秒后启用生存模式。
+SVENALTSRV_SURV_CANT = 玩家人数不足，无法启用生存模式。至少需要 %d 人。
+SVENALTSRV_GAME_OVER = 已无存活玩家。游戏结束。
+SVENALTSRV_GAME_OVER_SASSY = 已无存活玩家。就是菜。
+SVENALTSRV_REINFORCEMENTS_ANN = 增援将在 %i 秒后到达！
+SVENALTSRV_REINFORCEMENTS_ARR = 增援已到达！
+SVENALTSRV_REINFORCEMENTS_HUD = 增援将在^n%i 秒后到达！
+
+[al]
+SVENALTSRV_SURV_ENABLED = Modaliteti i mbijetesës u aktivizua. Nuk lejohet më rilindja!
+SVENALTSRV_SURV_ENABLED_CENTER = Modaliteti i mbijetesës u aktivizua^nNuk lejohet më rilindja
+SVENALTSRV_SURV_RESPAWN = Një administrator i ringjalli të gjithë!
+SVENALTSRV_SURV_RESPAWN_NOONE = Nuk ka kënd për të ringjallur.^n
+SVENALTSRV_SURV_ENABLING = Modaliteti i mbijetesës do të^naktivizohet pas %d sekondash.
+SVENALTSRV_SURV_CANT = Nuk ka mjaftueshëm lojtarë për të aktivizuar modalitetin e mbijetesës. Minimumi: %d.
+SVENALTSRV_GAME_OVER = Nuk ka më lojtarë të gjallë. Loja përfundoi.
+SVENALTSRV_GAME_OVER_SASSY = Nuk ka më lojtarë të gjallë. Problem aftësish.
+SVENALTSRV_REINFORCEMENTS_ANN = Përforcimet do të mbërrijnë pas %i sekondash!
+SVENALTSRV_REINFORCEMENTS_ARR = Përforcimet mbërritën!
+SVENALTSRV_REINFORCEMENTS_HUD = Përforcimet do të mbërrijnë pas ^n%i sekondash!
