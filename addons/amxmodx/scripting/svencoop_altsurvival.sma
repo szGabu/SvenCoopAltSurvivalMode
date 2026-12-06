@@ -1912,9 +1912,24 @@ SpawnReviveBeacon(iClient, const Float:fBeaconPos[3])
 
 	engfunc(EngFunc_SetModel, iBeacon, BEACON_MODEL);
 
-	// fPosition is the player hull center, the model origin is at its feet
-	fPosition[2] -= 36.0;
+	// small box with its bottom at the origin, so dropping it rests the model base on the floor
+	engfunc(EngFunc_SetSize, iBeacon, Float:{-8.0, -8.0, 0.0}, Float:{8.0, 8.0, 16.0});
 	engfunc(EngFunc_SetOrigin, iBeacon, fPosition);
+
+	// fPosition is the player hull center, let the engine find the floor below it
+	if(engfunc(EngFunc_DropToFloor, iBeacon) != 1)
+	{
+		// stuck or no floor within reach, fall back to the hull bottom
+		fPosition[2] -= 36.0;
+		engfunc(EngFunc_SetOrigin, iBeacon, fPosition);
+
+		server_print("[BEACON] %s::SpawnReviveBeacon() - DropToFloor failed for client %d, using hull bottom", __BINARY__, iClient);
+	}
+
+	// the owner is revived at the spot we picked (a player hull center), not at the model's origin
+	g_fBeaconRevivePos[iClient][0] = fBeaconPos[0];
+	g_fBeaconRevivePos[iClient][1] = fBeaconPos[1];
+	g_fBeaconRevivePos[iClient][2] = fBeaconPos[2];
 
 	set_pev(iBeacon, pev_solid, SOLID_NOT);
 	set_pev(iBeacon, pev_movetype, MOVETYPE_NONE);
@@ -2097,9 +2112,7 @@ HandleBeaconRevive(iEnt)
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::HandleBeaconRevive() - Beacon %d revived, owner is client %d", __BINARY__, iEnt, iClient);
 
-	// beacon model origin is at the feet, the player origin is the hull center
-	pev(iEnt, pev_origin, g_fBeaconRevivePos[iClient]);
-	g_fBeaconRevivePos[iClient][2] += 36.0;
+	// g_fBeaconRevivePos was stored when the beacon was spawned
 
 	RemoveReviveBeacon(iClient);
 
