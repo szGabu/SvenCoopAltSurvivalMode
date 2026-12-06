@@ -236,9 +236,7 @@ new bool:g_bHasCustomActivator = false;
 new g_szCustomActivator[MAX_NAME_LENGTH] = "";
 
 // safe position tracking, a small ring buffer per player
-// flattened [player][slot] -> [player * SAFEPOS_HISTORY_SIZE + slot], AMXX's compiler doesn't handle 3D arrays reliably
-new Float:g_fSafePosHistory[(MAX_PLAYERS+1) * SAFEPOS_HISTORY_SIZE][3];
-#define SafePosIndex(%1,%2)				((%1) * SAFEPOS_HISTORY_SIZE + (%2))
+new Float:g_fSafePosHistory[MAX_PLAYERS+1][SAFEPOS_HISTORY_SIZE][3];
 new Float:g_fSafePosTime[MAX_PLAYERS+1][SAFEPOS_HISTORY_SIZE];
 new g_iSafePosHead[MAX_PLAYERS+1];	// next slot to write
 new g_iSafePosCount[MAX_PLAYERS+1];	// how many slots hold valid data
@@ -1773,9 +1771,9 @@ PushSafePosition(iClient, const Float:fOrigin[3])
 {
 	new iSlot = g_iSafePosHead[iClient];
 
-	g_fSafePosHistory[SafePosIndex(iClient, iSlot)][0] = fOrigin[0];
-	g_fSafePosHistory[SafePosIndex(iClient, iSlot)][1] = fOrigin[1];
-	g_fSafePosHistory[SafePosIndex(iClient, iSlot)][2] = fOrigin[2];
+	g_fSafePosHistory[iClient][iSlot][0] = fOrigin[0];
+	g_fSafePosHistory[iClient][iSlot][1] = fOrigin[1];
+	g_fSafePosHistory[iClient][iSlot][2] = fOrigin[2];
 	g_fSafePosTime[iClient][iSlot] = get_gametime();
 
 	g_iSafePosHead[iClient] = (iSlot + 1) % SAFEPOS_HISTORY_SIZE;
@@ -2213,9 +2211,9 @@ bool:GetSafePositionFromHistory(iClient, Float:fOut[3], Float:fReferenceTime)
 		// walk from newest to oldest
 		new iSlot = (g_iSafePosHead[iClient] - 1 - iAge + SAFEPOS_HISTORY_SIZE) % SAFEPOS_HISTORY_SIZE;
 
-		fCandidate[0] = g_fSafePosHistory[SafePosIndex(iClient, iSlot)][0];
-		fCandidate[1] = g_fSafePosHistory[SafePosIndex(iClient, iSlot)][1];
-		fCandidate[2] = g_fSafePosHistory[SafePosIndex(iClient, iSlot)][2];
+		fCandidate[0] = g_fSafePosHistory[iClient][iSlot][0];
+		fCandidate[1] = g_fSafePosHistory[iClient][iSlot][1];
+		fCandidate[2] = g_fSafePosHistory[iClient][iSlot][2];
 
 		// something may have moved into this spot since we sampled it
 		if(!IsSpotClearForPlayer(fCandidate, iClient))
@@ -2235,9 +2233,9 @@ bool:GetSafePositionFromHistory(iClient, Float:fOut[3], Float:fReferenceTime)
 
 	if(iFallbackSlot != -1)
 	{
-		fOut[0] = g_fSafePosHistory[SafePosIndex(iClient, iFallbackSlot)][0];
-		fOut[1] = g_fSafePosHistory[SafePosIndex(iClient, iFallbackSlot)][1];
-		fOut[2] = g_fSafePosHistory[SafePosIndex(iClient, iFallbackSlot)][2];
+		fOut[0] = g_fSafePosHistory[iClient][iFallbackSlot][0];
+		fOut[1] = g_fSafePosHistory[iClient][iFallbackSlot][1];
+		fOut[2] = g_fSafePosHistory[iClient][iFallbackSlot][2];
 		return true;
 	}
 
