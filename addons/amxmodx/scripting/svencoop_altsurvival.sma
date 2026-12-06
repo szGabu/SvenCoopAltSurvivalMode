@@ -20,6 +20,7 @@
 #define TASKID_INFOACTIVATEDCOOLDOWN	874187
 #define TASKID_PLAYERSPAWN_POST_AFTER	378487
 #define TASKID_SAFEPOSITION				521893
+#define TASKID_BEACONSPAWN				698214
 
 #define PLUGIN_NAME						"Sven Co-op Alternative Survival Mode Management"
 #define PLUGIN_VERSION					"RC-25w23a"
@@ -51,6 +52,7 @@
 #define BEACON_SOUND					"buttons/bell1.wav"
 #define BEACON_SOUND_PITCH				50
 #define BEACON_SOUND_INTERVAL			5.0
+#define BEACON_SPAWN_DELAY				3.0		// seconds after death before we decide if a beacon is needed
 
 #define SF_RESPAWN_DEADONLY				2
 #define SF_RESPAWN_DONTMOVE				4
@@ -247,6 +249,9 @@ new bool:g_bHasDeathSafePos[MAX_PLAYERS+1] = { false, ... };
 new g_hReviveBeacon[MAX_PLAYERS+1] = { 0, ... };
 // where a player revived through their beacon must be moved to
 new Float:g_fBeaconRevivePos[MAX_PLAYERS+1][3];
+// state captured at death, used when deciding if a beacon is needed
+new bool:g_bDiedGibbed[MAX_PLAYERS+1] = { false, ... };
+new Float:g_fDeathOrigin[MAX_PLAYERS+1][3];
 
 // triggers we never want a beacon in
 new const g_szHazardTriggers[][] = {
@@ -895,13 +900,13 @@ CheckReinforcementConditions()
  *
  * @return HAM_IGNORED Continue normal execution
  */
-public Event_PlayerKilled_Post(iClient)
+public Event_PlayerKilled_Post(iClient, iAttacker, iShouldGib)
 {
 	if(!g_bPluginEnabled)
 		return;
 
 	StoreDeathSafePosition(iClient);
-	SpawnReviveBeacon(iClient);
+	ScheduleReviveBeacon(iClient, iShouldGib);
 
 	if(g_iSurvivalMode == SURVMODE_DISABLED)
 		return;
@@ -1786,7 +1791,95 @@ ResetSafePositions(iClient, bool:bClearDeathPos = true)
 	{
 		g_bHasDeathSafePos[iClient] = false;
 		RemoveReviveBeacon(iClient);
+
+		if(task_exists(TASKID_BEACONSPAWN+iClient))
+			remove_task(TASKID_BEACONSPAWN+iClient);
 	}
+}
+
+/**
+ * Called on death. Remembers how and where the player died, then waits BEACON_SPAWN_DELAY
+ * seconds (so the body can settle) before deciding if a beacon is needed.
+ *
+ * @param iClient Player index
+ * @param iShouldGib Gib mode passed to Killed
+ *
+ * @return void
+ */
+ScheduleReviveBeacon(iClient, iShouldGib)
+{
+	if(!IsValidUserIndex(iClient) || !is_user_connected(iClient))
+		return;
+
+	RemoveReviveBeacon(iClient);
+
+	// gibbed players are hidden with EF_NODRAW by the time Killed post runs
+	g_bDiedGibbed[iClient] = (iShouldGib == GIB_ALWAYS) || (pev(iClient, pev_effects) & EF_NODRAW);
+	pev(iClient, pev_origin, g_fDeathOrigin[iClient]);
+
+	if(task_exists(TASKID_BEACONSPAWN+iClient))
+		remove_task(TASKID_BEACONSPAWN+iClient);
+
+	new rgParams[1];
+	rgParams[0] = get_user_userid(iClient);
+	set_task(BEACON_SPAWN_DELAY, "Task_DecideReviveBeacon", TASKID_BEACONSPAWN+iClient, rgParams, sizeof rgParams);
+}
+
+/**
+ * Runs BEACON_SPAWN_DELAY seconds after death. Spawns a beacon only if the body can't be revived normally:
+ * the player was gibbed, or there is no clear line from the beacon position to the body.
+ *
+ * @param rgParams [0] userid of the player when they died
+ * @param iTaskId Task ID containing client index
+ *
+ * @return void
+ */
+public Task_DecideReviveBeacon(const rgParams[], iTaskId)
+{
+	new iClient = iTaskId - TASKID_BEACONSPAWN;
+
+	// gone, someone else in the slot, or already back
+	if(!is_user_connected(iClient) || get_user_userid(iClient) != rgParams[0] || is_user_alive(iClient))
+		return;
+
+	static Float:fBeaconPos[3];
+	if(!GetReviveBeaconPosition(iClient, fBeaconPos))
+	{
+		server_print("[BEACON] %s::Task_DecideReviveBeacon() - Client %d has no beacon position", __BINARY__, iClient);
+		return;
+	}
+
+	if(g_bDiedGibbed[iClient])
+	{
+		server_print("[BEACON] %s::Task_DecideReviveBeacon() - Client %d was gibbed, spawning beacon", __BINARY__, iClient);
+		SpawnReviveBeacon(iClient, fBeaconPos);
+		return;
+	}
+
+	// body position: where it settled, unless the player is already observing (then the origin is the camera)
+	static Float:fBodyPos[3];
+	if(pev(iClient, pev_iuser1))
+	{
+		fBodyPos[0] = g_fDeathOrigin[iClient][0];
+		fBodyPos[1] = g_fDeathOrigin[iClient][1];
+		fBodyPos[2] = g_fDeathOrigin[iClient][2];
+	}
+	else
+		pev(iClient, pev_origin, fBodyPos);
+
+	new iTrace = create_tr2();
+	engfunc(EngFunc_TraceLine, fBeaconPos, fBodyPos, IGNORE_MONSTERS, iClient, iTrace);
+	new Float:fFraction;
+	get_tr2(iTrace, TR_flFraction, fFraction);
+	free_tr2(iTrace);
+
+	if(fFraction < 1.0)
+	{
+		server_print("[BEACON] %s::Task_DecideReviveBeacon() - Client %d body is out of sight (fraction %.2f), spawning beacon", __BINARY__, iClient, fFraction);
+		SpawnReviveBeacon(iClient, fBeaconPos);
+	}
+	else
+		server_print("[BEACON] %s::Task_DecideReviveBeacon() - Client %d body is reachable, no beacon", __BINARY__, iClient);
 }
 
 /**
@@ -1798,20 +1891,17 @@ ResetSafePositions(iClient, bool:bClearDeathPos = true)
  *
  * @return void
  */
-SpawnReviveBeacon(iClient)
+SpawnReviveBeacon(iClient, const Float:fBeaconPos[3])
 {
 	if(!IsValidUserIndex(iClient))
 		return;
 
 	RemoveReviveBeacon(iClient);
 
-	static Float:fPosition[3];
-	if(!GetReviveBeaconPosition(iClient, fPosition))
-	{
-		if(g_iPluginFlags & AMX_FLAG_DEBUG)
-			server_print("[DEBUG] %s::SpawnReviveBeacon() - No position for client %d", __BINARY__, iClient);
-		return;
-	}
+	new Float:fPosition[3];
+	fPosition[0] = fBeaconPos[0];
+	fPosition[1] = fBeaconPos[1];
+	fPosition[2] = fBeaconPos[2];
 
 	new iBeacon = engfunc(EngFunc_CreateNamedEntity, engfunc(EngFunc_AllocString, BEACON_CLASSNAME));
 	if(!pev_valid(iBeacon))
