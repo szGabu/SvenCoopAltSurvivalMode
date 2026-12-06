@@ -48,6 +48,9 @@
 #define BEACON_CLASSNAME				"info_target"
 #define BEACON_TARGETNAME				"amxx_sadvsurv_testbeacon"
 #define BEACON_MODEL					"models/misc/resbeacon.mdl"
+#define BEACON_SOUND					"buttons/bell1.wav"
+#define BEACON_SOUND_PITCH				50
+#define BEACON_SOUND_INTERVAL			5.0
 
 #define SF_RESPAWN_DEADONLY				2
 #define SF_RESPAWN_DONTMOVE				4
@@ -290,6 +293,7 @@ public plugin_precache()
 	g_iPluginFlags = plugin_flags();
 
 	precache_model(BEACON_MODEL);
+	precache_sound(BEACON_SOUND);
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_precache() - Called", __BINARY__);
@@ -509,6 +513,7 @@ public plugin_cfg()
 	// on real monsters EndRevive calls Revive, but an info_target uses the empty base version, so catch both
 	RegisterHam(Ham_SC_BeginRevive, BEACON_CLASSNAME, "HamHook_Beacon_BeginRevive", false);
 	RegisterHam(Ham_SC_EndRevive, BEACON_CLASSNAME, "HamHook_Beacon_EndRevive", false);
+	RegisterHam(Ham_Think, BEACON_CLASSNAME, "HamHook_Beacon_Think", false);
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_cfg() - Done Hooking Events", __BINARY__);
@@ -1840,6 +1845,9 @@ SpawnReviveBeacon(iClient)
 	// medics can only revive allies
 	ExecuteHamB(Ham_SC_SetPlayerAlly, iBeacon, true);
 
+	// start beeping right away
+	set_pev(iBeacon, pev_nextthink, get_gametime() + 0.1);
+
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::SpawnReviveBeacon() - Spawned beacon %d for client %d at %.1f %.1f %.1f", __BINARY__, iBeacon, iClient, fPosition[0], fPosition[1], fPosition[2]);
 }
@@ -1929,6 +1937,24 @@ public HamHook_Beacon_IsRevivable(iEnt)
 	server_print("[BEACON] %s::HamHook_Beacon_IsRevivable() - Called on beacon %d", __BINARY__, iEnt);
 
 	SetHamReturnInteger(1);
+	return HAM_SUPERCEDE;
+}
+
+/**
+ * Pre-hook for Ham_Think on info_target. Beacons ring a low bell every few seconds so they can be found.
+ *
+ * @param iEnt Entity index
+ *
+ * @return HAM_SUPERCEDE for beacons, HAM_IGNORED otherwise
+ */
+public HamHook_Beacon_Think(iEnt)
+{
+	if(!GetBeaconOwner(iEnt))
+		return HAM_IGNORED;
+
+	emit_sound(iEnt, CHAN_ITEM, BEACON_SOUND, VOL_NORM, ATTN_NORM, 0, BEACON_SOUND_PITCH);
+	set_pev(iEnt, pev_nextthink, get_gametime() + BEACON_SOUND_INTERVAL);
+
 	return HAM_SUPERCEDE;
 }
 
