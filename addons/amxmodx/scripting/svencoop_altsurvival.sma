@@ -47,7 +47,7 @@
 // revive beacon, an info_target that the game is tricked into treating as a revivable ally
 #define BEACON_CLASSNAME				"info_target"
 #define BEACON_TARGETNAME				"amxx_sadvsurv_testbeacon"
-#define BEACON_MODEL					"models/gman.mdl"	// placeholder model
+#define BEACON_MODEL					"models/misc/resbeacon.mdl"
 
 #define SF_RESPAWN_DEADONLY				2
 #define SF_RESPAWN_DONTMOVE				4
@@ -1828,6 +1828,9 @@ SpawnReviveBeacon(iClient)
 	set_pev(iBeacon, pev_framerate, 1.0);
 	set_pev(iBeacon, pev_animtime, get_gametime());
 
+	// tint the beacon with the owner's colors
+	set_pev(iBeacon, pev_colormap, GetPlayerColormap(iClient));
+
 	// "dead", so whatever looks for revivable bodies considers it
 	set_pev(iBeacon, pev_deadflag, DEAD_DEAD);
 	set_pev(iBeacon, pev_owner, iClient);
@@ -1839,6 +1842,27 @@ SpawnReviveBeacon(iClient)
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::SpawnReviveBeacon() - Spawned beacon %d for client %d at %.1f %.1f %.1f", __BINARY__, iBeacon, iClient, fPosition[0], fPosition[1], fPosition[2]);
+}
+
+/**
+ * Builds a colormap value (topcolor | bottomcolor << 8) from the player's color settings,
+ * the same format the engine uses for colormapped models on non-player entities.
+ *
+ * @param iClient Player index
+ *
+ * @return int Colormap value
+ */
+GetPlayerColormap(iClient)
+{
+	new szColor[8];
+
+	get_user_info(iClient, "topcolor", szColor, charsmax(szColor));
+	new iTopColor = clamp(str_to_num(szColor), 0, 255);
+
+	get_user_info(iClient, "bottomcolor", szColor, charsmax(szColor));
+	new iBottomColor = clamp(str_to_num(szColor), 0, 255);
+
+	return iTopColor | (iBottomColor << 8);
 }
 
 /**
