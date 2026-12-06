@@ -249,6 +249,8 @@ new bool:g_bHasDeathSafePos[MAX_PLAYERS+1] = { false, ... };
 new g_hReviveBeacon[MAX_PLAYERS+1] = { 0, ... };
 // where a player revived through their beacon must be moved to
 new Float:g_fBeaconRevivePos[MAX_PLAYERS+1][3];
+// set while a player is being revived through their beacon, so the medic teleport in Event_PlayerRevived_Post is skipped
+new bool:g_bRevivingFromBeacon[MAX_PLAYERS+1] = { false, ... };
 // state captured at death, used when deciding if a beacon is needed
 new bool:g_bDiedGibbed[MAX_PLAYERS+1] = { false, ... };
 new Float:g_fDeathOrigin[MAX_PLAYERS+1][3];
@@ -1384,6 +1386,9 @@ public Event_PlayerRevived_Post(iClient)
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::Event_PlayerRevived_Post() - Called on client %d", __BINARY__, iClient);
 
+	// read before ResetSafePositions clears it
+	new bool:bFromBeacon = IsValidUserIndex(iClient) && g_bRevivingFromBeacon[iClient];
+
 	if(IsValidUserIndex(iClient))
 		ResetSafePositions(iClient);
 
@@ -1399,7 +1404,10 @@ public Event_PlayerRevived_Post(iClient)
 			new Float:fPlayerOrigin[3];
 			new iOther = -1;
 			pev(iClient, pev_origin, fPlayerOrigin);
-			while((iOther = find_ent_in_sphere(iOther, fPlayerOrigin, 150.0)))
+
+			// revived through a beacon: they go to the beacon spot, not onto the nearby medic.
+			// otherwise this loop would move them onto whoever is holding a medkit next to the beacon
+			while(!bFromBeacon && (iOther = find_ent_in_sphere(iOther, fPlayerOrigin, 150.0)))
 			{
 				if(iOther == 0 
 				|| iOther > MaxClients 
@@ -2119,6 +2127,7 @@ HandleBeaconRevive(iEnt)
 	if(!is_user_connected(iClient) || is_user_alive(iClient))
 		return HAM_SUPERCEDE;
 
+	g_bRevivingFromBeacon[iClient] = true;
 	RevivePlayerNow(iClient);
 	TeleportToBeaconRevivePos(iClient);
 
@@ -2135,6 +2144,7 @@ public FrameNext_BeaconRevive_After(iUserId)
 		return;
 
 	TeleportToBeaconRevivePos(iClient);
+	g_bRevivingFromBeacon[iClient] = false;
 
 	if(task_exists(TASKID_UNSTUCK+iClient))
 		remove_task(TASKID_UNSTUCK+iClient);
@@ -2246,13 +2256,11 @@ StoreDeathSafePosition(iClient)
 
 	g_bHasDeathSafePos[iClient] = GetSafePositionFromHistory(iClient, g_fDeathSafePos[iClient], get_gametime());
 
-	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-	{
-		if(g_bHasDeathSafePos[iClient])
-			server_print("[DEBUG] %s::StoreDeathSafePosition() - Client %d safe position is %.1f %.1f %.1f", __BINARY__, iClient, g_fDeathSafePos[iClient][0], g_fDeathSafePos[iClient][1], g_fDeathSafePos[iClient][2]);
-		else
-			server_print("[DEBUG] %s::StoreDeathSafePosition() - Client %d has no safe position", __BINARY__, iClient);
-	}
+	// TEMPORARY: unconditional while testing beacons
+	if(g_bHasDeathSafePos[iClient])
+		server_print("[BEACON] %s::StoreDeathSafePosition() - %N (%d) died, %d samples, safe position %.1f %.1f %.1f", __BINARY__, iClient, iClient, g_iSafePosCount[iClient], g_fDeathSafePos[iClient][0], g_fDeathSafePos[iClient][1], g_fDeathSafePos[iClient][2]);
+	else
+		server_print("[BEACON] %s::StoreDeathSafePosition() - %N (%d) died, %d samples, no safe position (will use spawn point)", __BINARY__, iClient, iClient, g_iSafePosCount[iClient]);
 }
 
 /**
@@ -2277,8 +2285,7 @@ bool:GetReviveBeaconPosition(iClient, Float:fOut[3])
 	static Float:fSpawnOrigin[3];
 	if(GetLatestSpawnPointOrigin(fSpawnOrigin) && FindClearSpotNear(fSpawnOrigin, fOut, iClient))
 	{
-		if(g_iPluginFlags & AMX_FLAG_DEBUG)
-			server_print("[DEBUG] %s::GetReviveBeaconPosition() - Client %d using spawn point fallback", __BINARY__, iClient);
+		server_print("[BEACON] %s::GetReviveBeaconPosition() - Client %d using spawn point fallback", __BINARY__, iClient);
 
 		return true;
 	}
