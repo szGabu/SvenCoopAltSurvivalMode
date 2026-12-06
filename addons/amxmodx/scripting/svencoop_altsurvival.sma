@@ -228,6 +228,7 @@ new g_iWaveMinTime;
 new Float:g_fWaveTime;
 new Float:g_fSpawnProtectTime;
 new g_iSpawnProtectShellThick;
+new bool:g_bReviveBeacons;
 
 new Array:g_rgAvailableSpawnPoints;
 new bool:g_bEmergencySpawning = false;
@@ -281,6 +282,7 @@ public plugin_precache()
 	bind_pcvar_float(create_cvar("amx_survival_wave_time", "25", FCVAR_NONE, "Time to wait before next spawn wave"), g_fWaveTime);
 	bind_pcvar_float(create_cvar("amx_survival_sp", "2", FCVAR_NONE, "Determines spawn protection. How much time players should be protected. 0 to disable spawn protection"), g_fSpawnProtectTime);
 	bind_pcvar_num(create_cvar("amx_survival_sp_shell_thick", "25", FCVAR_NONE, "If players are under the spawn protection effect, how thick should be the visible shield. 0 to disable shield."), g_iSpawnProtectShellThick);
+	bind_pcvar_num(create_cvar("amx_survival_revive_beacons", "1", FCVAR_NONE, "Spawns a revive beacon for players whose body can't be reached (gibbed or fell somewhere out of sight), so medics can still revive them. 0 to disable."), g_bReviveBeacons);
 
 	g_cvarNativeSurvMinPlayers = get_cvar_pointer("mp_survival_minplayers");
 	g_cvarNativeSurvMode = get_cvar_pointer("mp_survival_mode");
@@ -1566,8 +1568,16 @@ RegisterMonsterHooks()
  */
 public Task_SampleSafePositions()
 {
-	if(!g_bPluginEnabled || g_iSurvivalMode == SURVMODE_DISABLED)
+	if(!ReviveBeaconsEnabled())
+	{
+		// turned off mid game, take down any beacon still standing
+		for(new iClient = 1; iClient <= MaxClients; iClient++)
+		{
+			if(g_hReviveBeacon[iClient])
+				RemoveReviveBeacon(iClient);
+		}
 		return;
+	}
 
 	new rgPlayers[MAX_PLAYERS], iPlayerCount;
 	get_players_ex(rgPlayers, iPlayerCount, GetPlayers_ExcludeDead | GetPlayers_ExcludeHLTV);
@@ -1806,6 +1816,16 @@ ResetSafePositions(iClient, bool:bClearDeathPos = true)
 }
 
 /**
+ * Revive beacons need the plugin, survival mode and amx_survival_revive_beacons all enabled.
+ *
+ * @return bool True if beacons may be used
+ */
+bool:ReviveBeaconsEnabled()
+{
+	return g_bPluginEnabled && g_iSurvivalMode != SURVMODE_DISABLED && g_bReviveBeacons;
+}
+
+/**
  * Called on death. Remembers how and where the player died, then waits BEACON_SPAWN_DELAY
  * seconds (so the body can settle) before deciding if a beacon is needed.
  *
@@ -1816,7 +1836,7 @@ ResetSafePositions(iClient, bool:bClearDeathPos = true)
  */
 ScheduleReviveBeacon(iClient, iShouldGib)
 {
-	if(!IsValidUserIndex(iClient) || !is_user_connected(iClient))
+	if(!ReviveBeaconsEnabled() || !IsValidUserIndex(iClient) || !is_user_connected(iClient))
 		return;
 
 	RemoveReviveBeacon(iClient);
@@ -1845,6 +1865,10 @@ ScheduleReviveBeacon(iClient, iShouldGib)
 public Task_DecideReviveBeacon(const rgParams[], iTaskId)
 {
 	new iClient = iTaskId - TASKID_BEACONSPAWN;
+
+	// beacons turned off in the meantime
+	if(!ReviveBeaconsEnabled())
+		return;
 
 	// gone, someone else in the slot, or already back
 	if(!is_user_connected(iClient) || get_user_userid(iClient) != rgParams[0] || is_user_alive(iClient))
