@@ -47,9 +47,11 @@
 
 // revive beacon, an info_target that the game is tricked into treating as a revivable ally
 #define BEACON_CLASSNAME				"info_target"
-#define BEACON_TARGETNAME				"amxx_sadvsurv_testbeacon"
+#define BEACON_TARGETNAME				"amxx_sadvsurv_chimatatenkyuu"
+
 #define BEACON_MODEL					"models/misc/resbeacon.mdl"
 #define BEACON_SOUND					"buttons/bell1.wav"
+
 #define BEACON_SOUND_PITCH				50
 #define BEACON_SOUND_INTERVAL			5.0
 #define BEACON_SPAWN_DELAY				3.0		// seconds after death before we decide if a beacon is needed
