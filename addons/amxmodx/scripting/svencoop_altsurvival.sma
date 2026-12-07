@@ -250,7 +250,7 @@ new bool:g_bHasDeathSafePos[MAX_PLAYERS+1] = { false, ... };
 new g_hReviveBeacon[MAX_PLAYERS+1] = { 0, ... };
 // where a player revived through their beacon must be moved to
 new Float:g_fBeaconRevivePos[MAX_PLAYERS+1][3];
-// set while a player is being revived through their beacon, so the medic teleport in Event_PlayerRevived_Post is skipped
+// set while a player is being revived through their beacon, so the medic teleport in HamForward_PlayerEndRevive_Post is skipped
 new bool:g_bRevivingFromBeacon[MAX_PLAYERS+1] = { false, ... };
 // state captured at death, used when deciding if a beacon is needed
 new bool:g_bDiedGibbed[MAX_PLAYERS+1] = { false, ... };
@@ -493,36 +493,31 @@ public plugin_cfg()
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_cfg() - Hooking Events", __BINARY__);
 
-	RegisterHam(Ham_Killed, "player", "Event_PlayerKilled_Post", true);
-	RegisterHam(Ham_Use, "game_end", "Event_GameEnd", false);
+	register_concmd("amx_respawn", "ConsoleCommand_RespawnDeadPlayers", ADMIN_BAN, "Respawns All Players"); 
+	register_concmd("amx_survival_activate_now", "ConsoleCommand_SurvivalActivateNow", ADMIN_BAN, "Tries to activate survival mode"); 
 
-	register_concmd("amx_respawn", "Command_RespawnDeadPlayers", ADMIN_BAN, "Respawns All Players"); 
-
-	register_concmd("amx_survival_activate_now", "Command_SurvivalActivateNow", ADMIN_BAN, "Tries to activate survival mode"); 
- 
-	RegisterHam(Ham_Use, "info_player_deathmatch", "Event_SpawnActivation_Pre", false); // deathmatch implies dm2 as well
-	RegisterHam(Ham_Use, "info_player_coop", "Event_SpawnActivation_Pre", false); // coop implies start as well
-	RegisterHam(Ham_Use, "info_player_deathmatch", "Event_SpawnActivation_Post", true); // ditto
-	RegisterHam(Ham_Use, "info_player_coop", "Event_SpawnActivation_Post", true); // ditto
-
-	RegisterHam(Ham_Use, "trigger_respawn", "Event_SpawnActivation_Post", true);  
-	
-	RegisterHam(Ham_SC_EndRevive, "player", "Event_PlayerRevived_Post", true);
-	RegisterHam(Ham_SC_Player_SpecialSpawn, "player", "Event_PlayerRevived_Post", true);
-	RegisterHam(Ham_Weapon_SecondaryAttack, "weapon_medkit", "Event_PrepareRevive");
-	RegisterHam(Ham_Weapon_RetireWeapon, "weapon_medkit", "Event_RetireMedkit_Post", true);
-
-	RegisterHam(Ham_Spawn, "player", "Event_PlayerSpawn_Pre");
+	RegisterHam(Ham_Killed, "player", "HamForward_PlayerKilled_Post", true);
+	RegisterHam(Ham_SC_EndRevive, "player", "HamForward_PlayerEndRevive_Post", true);
+	RegisterHam(Ham_SC_Player_SpecialSpawn, "player", "HamForward_PlayerEndRevive_Post", true);
+	RegisterHam(Ham_Spawn, "player", "HamForward_PlayerSpawn_Pre");
 	RegisterHam(Ham_Spawn, "player", "HamForward_PlayerSpawn_Post", true);
 
+	RegisterHam(Ham_Use, "game_end", "HamForward_UseGameEnd_Pre", false);
+
+	RegisterHam(Ham_Use, "info_player_deathmatch", "HamForward_UseInfoPlayerSpawn_Pre", false); // deathmatch implies dm2 as well
+	RegisterHam(Ham_Use, "info_player_coop", "HamForward_UseInfoPlayerSpawn_Pre", false); // coop implies start as well
+	RegisterHam(Ham_Use, "info_player_deathmatch", "HamForward_UseInfoPlayerSpawn_Post", true); // ditto
+	RegisterHam(Ham_Use, "info_player_coop", "HamForward_UseInfoPlayerSpawn_Post", true); // ditto
+
+	RegisterHam(Ham_Use, "trigger_respawn", "HamForward_UseInfoPlayerSpawn_Post", true);  
+	
+	RegisterHam(Ham_Weapon_SecondaryAttack, "weapon_medkit", "HamForward_MedkitSecondaryAttack_Pre", false);
+	RegisterHam(Ham_Weapon_RetireWeapon, "weapon_medkit", "HamForward_MedkitRetireWeapon_Post", true);
+
 	// revive beacons are info_targets, these hooks ignore every info_target that isn't a beacon
-	RegisterHam(Ham_SC_IsRevivable, BEACON_CLASSNAME, "HamHook_Beacon_IsRevivable", false);
-	RegisterHam(Ham_SC_Revive, BEACON_CLASSNAME, "HamHook_Beacon_Revive", false);
-	// the medkit doesn't call Revive directly: it calls BeginRevive, then EndRevive once the delay passes.
-	// on real monsters EndRevive calls Revive, but an info_target uses the empty base version, so catch both
-	RegisterHam(Ham_SC_BeginRevive, BEACON_CLASSNAME, "HamHook_Beacon_BeginRevive", false);
-	RegisterHam(Ham_SC_EndRevive, BEACON_CLASSNAME, "HamHook_Beacon_EndRevive", false);
-	RegisterHam(Ham_Think, BEACON_CLASSNAME, "HamHook_Beacon_Think", false);
+	RegisterHam(Ham_SC_IsRevivable, BEACON_CLASSNAME, "HamForward_BeaconIsRevivable_Pre", false);
+	RegisterHam(Ham_SC_EndRevive, BEACON_CLASSNAME, "HamForward_BeaconEndRevive_Pre", false);
+	RegisterHam(Ham_Think, BEACON_CLASSNAME, "HamForward_BeaconThink_Pre", false);
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 		server_print("[DEBUG] %s::plugin_cfg() - Done Hooking Events", __BINARY__);
@@ -787,7 +782,7 @@ public FrameNext_ClientDisconnected_After(iTaskId)
 	HandleLossOfPlayer(iClient);
 }
 
-public Event_GameEnd()
+public HamForward_UseGameEnd_Pre()
 {
 	g_bGameEnded = true;
 }
@@ -800,7 +795,7 @@ public Event_GameEnd()
  *
  * @return void
  */
-public Event_PrepareRevive(iWeapon)
+public HamForward_MedkitSecondaryAttack_Pre(iWeapon)
 {
 	if(!g_bPluginEnabled)
 		return;
@@ -817,7 +812,7 @@ public Event_PrepareRevive(iWeapon)
  *
  * @return void
  */
-public Event_RetireMedkit_Post(iWeapon)
+public HamForward_MedkitRetireWeapon_Post(iWeapon)
 {
 	if(!g_bPluginEnabled)
 		return;
@@ -904,7 +899,7 @@ CheckReinforcementConditions()
  *
  * @return HAM_IGNORED Continue normal execution
  */
-public Event_PlayerKilled_Post(iClient, iAttacker, iShouldGib)
+public HamForward_PlayerKilled_Post(iClient, iAttacker, iShouldGib)
 {
 	if(!g_bPluginEnabled)
 		return;
@@ -932,9 +927,9 @@ HandleLossOfPlayer(iClient)
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 	{
 		if(is_user_connected(iClient))
-			server_print("[DEBUG] %s::Event_PlayerKilled_Post() - Called on %N", __BINARY__, iClient);
+			server_print("[DEBUG] %s::HamForward_PlayerKilled_Post() - Called on %N", __BINARY__, iClient);
 		else
-			server_print("[DEBUG] %s::Event_PlayerKilled_Post() - Called on Player %d (Disconnected)", __BINARY__, iClient);
+			server_print("[DEBUG] %s::HamForward_PlayerKilled_Post() - Called on Player %d (Disconnected)", __BINARY__, iClient);
 	}
 
 	g_bIsValidReviveBeacon[iClient] = false;
@@ -942,17 +937,17 @@ HandleLossOfPlayer(iClient)
 	if(g_bSurvivalEnabled && !g_bGameEnded)
 	{
 		if(g_iPluginFlags & AMX_FLAG_DEBUG)
-			server_print("[DEBUG] %s::Event_PlayerKilled_Post() - Survival is enabled", __BINARY__);
+			server_print("[DEBUG] %s::HamForward_PlayerKilled_Post() - Survival is enabled", __BINARY__);
 
 		new iAlivePlayers = get_playersnum_ex(GetPlayers_ExcludeDead);
 
 		if(g_iPluginFlags & AMX_FLAG_DEBUG)
-			server_print("[DEBUG] %s::Event_PlayerKilled_Post() - iAlivePlayers is %d", __BINARY__, iAlivePlayers);
+			server_print("[DEBUG] %s::HamForward_PlayerKilled_Post() - iAlivePlayers is %d", __BINARY__, iAlivePlayers);
 
 		if(iAlivePlayers == 0)
 		{
 			if(g_iPluginFlags & AMX_FLAG_DEBUG)
-				server_print("[DEBUG] %s::Event_PlayerKilled_Post() - No more living players, ending game.", __BINARY__);
+				server_print("[DEBUG] %s::HamForward_PlayerKilled_Post() - No more living players, ending game.", __BINARY__);
 
 			client_print(0, print_chat, "%L", LANG_PLAYER, random(100) <= 80 ? "SVENALTSRV_GAME_OVER" : "SVENALTSRV_GAME_OVER_SASSY");
 			g_bAllDead = true;
@@ -1009,7 +1004,7 @@ public Event_GetDamagePoints_Post(iMonster, iAttacker, iInflictor, Float:fDamage
  *
  * @return void
  */
-public Event_SpawnActivation_Pre(iSpawnPoint)
+public HamForward_UseInfoPlayerSpawn_Pre(iSpawnPoint)
 {
 	new szTargetName[MAX_NAME_LENGTH], szClassName[MAX_NAME_LENGTH];
 
@@ -1024,8 +1019,8 @@ public Event_SpawnActivation_Pre(iSpawnPoint)
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
 	{
-		server_print("[DEBUG] %s::Event_SpawnActivation_Pre() - Called on %d (%s)", __BINARY__, iSpawnPoint, szTargetName);
-		server_print("[DEBUG] %s::Event_SpawnActivation_Pre() - We have %d possible spawn points.", __BINARY__, ArraySize(g_rgAvailableSpawnPoints));
+		server_print("[DEBUG] %s::HamForward_UseInfoPlayerSpawn_Pre() - Called on %d (%s)", __BINARY__, iSpawnPoint, szTargetName);
+		server_print("[DEBUG] %s::HamForward_UseInfoPlayerSpawn_Pre() - We have %d possible spawn points.", __BINARY__, ArraySize(g_rgAvailableSpawnPoints));
 	}
 
 	new iSpawnPointIndex = ArrayFindValue(g_rgAvailableSpawnPoints, iSpawnPoint);
@@ -1033,18 +1028,18 @@ public Event_SpawnActivation_Pre(iSpawnPoint)
 	if(iSpawnPointIndex == -1)
 	{
 		if(g_iPluginFlags & AMX_FLAG_DEBUG)
-			server_print("[DEBUG] %s::Event_SpawnActivation_Pre() - %d didn't exist in the spawns, adding it. (it was activated)", __BINARY__, iSpawnPoint);
+			server_print("[DEBUG] %s::HamForward_UseInfoPlayerSpawn_Pre() - %d didn't exist in the spawns, adding it. (it was activated)", __BINARY__, iSpawnPoint);
 		ArrayPushCell(g_rgAvailableSpawnPoints, iSpawnPoint);
 	}
 	else 
 	{
 		if(g_iPluginFlags & AMX_FLAG_DEBUG)
-			server_print("[DEBUG] %s::Event_SpawnActivation_Pre() - %d existed in spawns, removing it. (it was deactivated)", __BINARY__, iSpawnPoint);
+			server_print("[DEBUG] %s::HamForward_UseInfoPlayerSpawn_Pre() - %d existed in spawns, removing it. (it was deactivated)", __BINARY__, iSpawnPoint);
 		ArrayDeleteItem(g_rgAvailableSpawnPoints, iSpawnPointIndex);
 	}
 
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-		server_print("[DEBUG] %s::Event_SpawnActivation_Pre() - We have %d possible spawn points.", __BINARY__, ArraySize(g_rgAvailableSpawnPoints));
+		server_print("[DEBUG] %s::HamForward_UseInfoPlayerSpawn_Pre() - We have %d possible spawn points.", __BINARY__, ArraySize(g_rgAvailableSpawnPoints));
 
 	if(ArraySize(g_rgAvailableSpawnPoints) == 0)
 	{
@@ -1052,7 +1047,7 @@ public Event_SpawnActivation_Pre(iSpawnPoint)
 		//saving last activation to create emergency spawns
 
 		if(g_iPluginFlags & AMX_FLAG_DEBUG)
-			server_print("[DEBUG] %s::Event_SpawnActivation_Pre() - No more spawns, activating emergency spawns.", __BINARY__);
+			server_print("[DEBUG] %s::HamForward_UseInfoPlayerSpawn_Pre() - No more spawns, activating emergency spawns.", __BINARY__);
 			
 		pev(iSpawnPoint, pev_targetname, g_szSpawnPointLastTargetName, charsmax(g_szSpawnPointLastTargetName));
 
@@ -1094,10 +1089,10 @@ public Event_SpawnActivation_Pre(iSpawnPoint)
  *
  * @return void
  */
-public Event_SpawnActivation_Post()
+public HamForward_UseInfoPlayerSpawn_Post()
 {
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-		server_print("[DEBUG] %s::Event_SpawnActivation_Post() - Called", __BINARY__);
+		server_print("[DEBUG] %s::HamForward_UseInfoPlayerSpawn_Post() - Called", __BINARY__);
 
 	if(!g_bInfoActivated && g_bPluginEnabled && g_iSurvivalMode != SURVMODE_DISABLED && g_bSurvivalEnabled && g_bSurvivalActSpawn && !g_bAllDead)
 	{
@@ -1206,7 +1201,7 @@ public ReinforcementsArrived()
 	}
 }
 
-public Event_PlayerSpawn_Pre(iClient)
+public HamForward_PlayerSpawn_Pre(iClient)
 {
 	if(!g_bPluginEnabled || g_iSurvivalMode == SURVMODE_DISABLED || !g_bSurvivalEnabled)
         return HAM_IGNORED;
@@ -1383,10 +1378,10 @@ public Task_SpawnProtectDisable(iTaskId)
  *
  * @return HAM_IGNORED Continue normal execution
  */
-public Event_PlayerRevived_Post(iClient)
+public HamForward_PlayerEndRevive_Post(iClient)
 {
 	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-		server_print("[DEBUG] %s::Event_PlayerRevived_Post() - Called on client %d", __BINARY__, iClient);
+		server_print("[DEBUG] %s::HamForward_PlayerEndRevive_Post() - Called on client %d", __BINARY__, iClient);
 
 	// read before ResetSafePositions clears it
 	new bool:bFromBeacon = IsValidUserIndex(iClient) && g_bRevivingFromBeacon[iClient];
@@ -1481,7 +1476,7 @@ public Task_UnstuckPlayer(iTaskId)
  *
  * @return PLUGIN_HANDLED Command handled status
  */
-public Command_RespawnDeadPlayers(iClient, iLevel, iCommandId)
+public ConsoleCommand_RespawnDeadPlayers(iClient, iLevel, iCommandId)
 {
 	if (!cmd_access(iClient, iLevel, iCommandId, 1))
 		return PLUGIN_HANDLED;
@@ -1501,7 +1496,7 @@ public Command_RespawnDeadPlayers(iClient, iLevel, iCommandId)
 	return PLUGIN_HANDLED;
 }
 
-public Command_SurvivalActivateNow(iClient, iLevel, iCommandId)
+public ConsoleCommand_SurvivalActivateNow(iClient, iLevel, iCommandId)
 {
 	if (!cmd_access(iClient, iLevel, iCommandId, 1))
 		return PLUGIN_HANDLED;
@@ -2065,13 +2060,13 @@ GetBeaconOwner(iEnt)
  *
  * @return HAM_SUPERCEDE for beacons, HAM_IGNORED otherwise
  */
-public HamHook_Beacon_IsRevivable(iEnt)
+public HamForward_BeaconIsRevivable_Pre(iEnt)
 {
 	if(!GetBeaconOwner(iEnt))
 		return HAM_IGNORED;
 
 	// TEMPORARY: unconditional while testing beacons (only for beacons, this one is called a lot)
-	server_print("[BEACON] %s::HamHook_Beacon_IsRevivable() - Called on beacon %d", __BINARY__, iEnt);
+	server_print("[BEACON] %s::HamForward_BeaconIsRevivable_Pre() - Called on beacon %d", __BINARY__, iEnt);
 
 	SetHamReturnInteger(1);
 	return HAM_SUPERCEDE;
@@ -2084,7 +2079,7 @@ public HamHook_Beacon_IsRevivable(iEnt)
  *
  * @return HAM_SUPERCEDE for beacons, HAM_IGNORED otherwise
  */
-public HamHook_Beacon_Think(iEnt)
+public HamForward_BeaconThink_Pre(iEnt)
 {
 	if(!GetBeaconOwner(iEnt))
 		return HAM_IGNORED;
@@ -2095,48 +2090,11 @@ public HamHook_Beacon_Think(iEnt)
 	return HAM_SUPERCEDE;
 }
 
-/**
- * Pre-hook for Ham_SC_BeginRevive on info_target. Nothing to do yet, only logged for debugging.
- *
- * @param iEnt Entity index
- *
- * @return HAM_IGNORED
- */
-public HamHook_Beacon_BeginRevive(iEnt, Float:fTimeUntilRevive)
+public HamForward_BeaconEndRevive_Pre(iEnt, Float:fTimeUntilRevive)
 {
 	// TEMPORARY: unconditional while testing beacons
-	server_print("[BEACON] %s::HamHook_Beacon_BeginRevive() - Called on %d (time %.2f), beacon owner: %d", __BINARY__, iEnt, fTimeUntilRevive, GetBeaconOwner(iEnt));
+	server_print("[BEACON] %s::HamForward_BeaconEndRevive_Pre() - Called on %d (time %.2f), beacon owner: %d", __BINARY__, iEnt, fTimeUntilRevive, GetBeaconOwner(iEnt));
 
-	return HAM_IGNORED;
-}
-
-/**
- * Pre-hook for Ham_SC_Revive and Ham_SC_EndRevive on info_target. When a medic revives a beacon,
- * revive its owner instead and move them to where the beacon was.
- * Whichever of the two comes first does the work, the beacon is gone for the second one.
- *
- * @param iEnt Entity index
- *
- * @return HAM_SUPERCEDE for beacons, HAM_IGNORED otherwise
- */
-public HamHook_Beacon_Revive(iEnt)
-{
-	// TEMPORARY: unconditional while testing beacons
-	server_print("[BEACON] %s::HamHook_Beacon_Revive() - Called on %d, beacon owner: %d", __BINARY__, iEnt, GetBeaconOwner(iEnt));
-
-	return HandleBeaconRevive(iEnt);
-}
-
-public HamHook_Beacon_EndRevive(iEnt, Float:fTimeUntilRevive)
-{
-	// TEMPORARY: unconditional while testing beacons
-	server_print("[BEACON] %s::HamHook_Beacon_EndRevive() - Called on %d (time %.2f), beacon owner: %d", __BINARY__, iEnt, fTimeUntilRevive, GetBeaconOwner(iEnt));
-
-	return HandleBeaconRevive(iEnt);
-}
-
-HandleBeaconRevive(iEnt)
-{
 	new iClient = GetBeaconOwner(iEnt);
 	if(!iClient)
 		return HAM_IGNORED;
