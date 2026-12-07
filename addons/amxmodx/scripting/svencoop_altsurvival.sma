@@ -23,7 +23,7 @@
 #define TASKID_BEACONSPAWN				698214
 
 #define PLUGIN_NAME						"Sven Co-op Alternative Survival Mode Management"
-#define PLUGIN_VERSION					"RC-25w23a"
+#define PLUGIN_VERSION					"RC-26w50a"
 #define PLUGIN_AUTHOR					"szGabu"
 
 #define NATIVE_SURV_STARTING_MSG		"Survival mode starting in "
