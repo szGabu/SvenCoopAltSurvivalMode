@@ -23,7 +23,7 @@
 #define TASKID_BEACONSPAWN				698214
 
 #define PLUGIN_NAME						"Sven Co-op Alternative Survival Mode Management"
-#define PLUGIN_VERSION					"RC-26w50a"
+#define PLUGIN_VERSION					"RC-26w50b"
 #define PLUGIN_AUTHOR					"szGabu"
 
 #define NATIVE_SURV_STARTING_MSG		"Survival mode starting in "
@@ -49,7 +49,7 @@
 #define BEACON_CLASSNAME				"info_target"
 #define BEACON_TARGETNAME				"amxx_sadvsurv_chimatatenkyuu"
 
-#define BEACON_MODEL					"models/misc/resbeacon.mdl"
+#define BEACON_MODEL					"models/custom/res_beacon.mdl"
 #define BEACON_SOUND					"buttons/bell1.wav"
 
 #define BEACON_SOUND_PITCH				50
@@ -1874,13 +1874,15 @@ public Task_DecideReviveBeacon(const rgParams[], iTaskId)
 	static Float:fBeaconPos[3];
 	if(!GetReviveBeaconPosition(iClient, fBeaconPos))
 	{
-		server_print("[BEACON] %s::Task_DecideReviveBeacon() - Client %d has no beacon position", __BINARY__, iClient);
+		if(g_iPluginFlags & AMX_FLAG_DEBUG)
+			server_print("[DEBUG] %s::Task_DecideReviveBeacon() - Client %d has no beacon position", __BINARY__, iClient);
 		return;
 	}
 
 	if(g_bDiedGibbed[iClient])
 	{
-		server_print("[BEACON] %s::Task_DecideReviveBeacon() - Client %d was gibbed, spawning beacon", __BINARY__, iClient);
+		if(g_iPluginFlags & AMX_FLAG_DEBUG)
+			server_print("[DEBUG] %s::Task_DecideReviveBeacon() - Client %d was gibbed, spawning beacon", __BINARY__, iClient);
 		SpawnReviveBeacon(iClient, fBeaconPos);
 		return;
 	}
@@ -1904,11 +1906,12 @@ public Task_DecideReviveBeacon(const rgParams[], iTaskId)
 
 	if(fFraction < 1.0)
 	{
-		server_print("[BEACON] %s::Task_DecideReviveBeacon() - Client %d body is out of sight (fraction %.2f), spawning beacon", __BINARY__, iClient, fFraction);
+		if(g_iPluginFlags & AMX_FLAG_DEBUG)
+			server_print("[DEBUG] %s::Task_DecideReviveBeacon() - Client %d body is out of sight (fraction %.2f), spawning beacon", __BINARY__, iClient, fFraction);
 		SpawnReviveBeacon(iClient, fBeaconPos);
 	}
-	else
-		server_print("[BEACON] %s::Task_DecideReviveBeacon() - Client %d body is reachable, no beacon", __BINARY__, iClient);
+	else if(g_iPluginFlags & AMX_FLAG_DEBUG)
+		server_print("[DEBUG] %s::Task_DecideReviveBeacon() - Client %d body is reachable, no beacon", __BINARY__, iClient);
 }
 
 /**
@@ -1952,7 +1955,8 @@ SpawnReviveBeacon(iClient, const Float:fBeaconPos[3])
 		fPosition[2] -= 36.0;
 		engfunc(EngFunc_SetOrigin, iBeacon, fPosition);
 
-		server_print("[BEACON] %s::SpawnReviveBeacon() - DropToFloor failed for client %d, using hull bottom", __BINARY__, iClient);
+		if(g_iPluginFlags & AMX_FLAG_DEBUG)
+			server_print("[DEBUG] %s::SpawnReviveBeacon() - DropToFloor failed for client %d, using hull bottom", __BINARY__, iClient);
 	}
 
 	// the owner is revived at the spot we picked (a player hull center), not at the model's origin
@@ -2067,8 +2071,8 @@ public HamForward_BeaconIsRevivable_Pre(iEnt)
 	if(!GetBeaconOwner(iEnt))
 		return HAM_IGNORED;
 
-	// TEMPORARY: unconditional while testing beacons (only for beacons, this one is called a lot)
-	server_print("[BEACON] %s::HamForward_BeaconIsRevivable_Pre() - Called on beacon %d", __BINARY__, iEnt);
+	if(g_iPluginFlags & AMX_FLAG_DEBUG)
+		server_print("[DEBUG] %s::HamForward_BeaconIsRevivable_Pre() - Called on beacon %d", __BINARY__, iEnt);
 
 	SetHamReturnInteger(1);
 	return HAM_SUPERCEDE;
@@ -2094,8 +2098,8 @@ public HamForward_BeaconThink_Pre(iEnt)
 
 public HamForward_BeaconEndRevive_Pre(iEnt, Float:fTimeUntilRevive)
 {
-	// TEMPORARY: unconditional while testing beacons
-	server_print("[BEACON] %s::HamForward_BeaconEndRevive_Pre() - Called on %d (time %.2f), beacon owner: %d", __BINARY__, iEnt, fTimeUntilRevive, GetBeaconOwner(iEnt));
+	if(g_iPluginFlags & AMX_FLAG_DEBUG)
+		server_print("[DEBUG] %s::HamForward_BeaconEndRevive_Pre() - Called on %d (time %.2f), beacon owner: %d", __BINARY__, iEnt, fTimeUntilRevive, GetBeaconOwner(iEnt));
 
 	new iClient = GetBeaconOwner(iEnt);
 	if(!iClient)
@@ -2240,11 +2244,13 @@ StoreDeathSafePosition(iClient)
 
 	g_bHasDeathSafePos[iClient] = GetSafePositionFromHistory(iClient, g_fDeathSafePos[iClient], get_gametime());
 
-	// TEMPORARY: unconditional while testing beacons
-	if(g_bHasDeathSafePos[iClient])
-		server_print("[BEACON] %s::StoreDeathSafePosition() - %N (%d) died, %d samples, safe position %.1f %.1f %.1f", __BINARY__, iClient, iClient, g_iSafePosCount[iClient], g_fDeathSafePos[iClient][0], g_fDeathSafePos[iClient][1], g_fDeathSafePos[iClient][2]);
-	else
-		server_print("[BEACON] %s::StoreDeathSafePosition() - %N (%d) died, %d samples, no safe position (will use spawn point)", __BINARY__, iClient, iClient, g_iSafePosCount[iClient]);
+	if(g_iPluginFlags & AMX_FLAG_DEBUG)
+	{
+		if(g_bHasDeathSafePos[iClient])
+			server_print("[DEBUG] %s::StoreDeathSafePosition() - %N (%d) died, %d samples, safe position %.1f %.1f %.1f", __BINARY__, iClient, iClient, g_iSafePosCount[iClient], g_fDeathSafePos[iClient][0], g_fDeathSafePos[iClient][1], g_fDeathSafePos[iClient][2]);
+		else
+			server_print("[DEBUG] %s::StoreDeathSafePosition() - %N (%d) died, %d samples, no safe position (will use spawn point)", __BINARY__, iClient, iClient, g_iSafePosCount[iClient]);
+	}
 }
 
 /**
@@ -2269,7 +2275,8 @@ bool:GetReviveBeaconPosition(iClient, Float:fOut[3])
 	static Float:fSpawnOrigin[3];
 	if(GetLatestSpawnPointOrigin(fSpawnOrigin) && FindClearSpotNear(fSpawnOrigin, fOut, iClient))
 	{
-		server_print("[BEACON] %s::GetReviveBeaconPosition() - Client %d using spawn point fallback", __BINARY__, iClient);
+		if(g_iPluginFlags & AMX_FLAG_DEBUG)
+			server_print("[DEBUG] %s::GetReviveBeaconPosition() - Client %d using spawn point fallback", __BINARY__, iClient);
 
 		return true;
 	}
