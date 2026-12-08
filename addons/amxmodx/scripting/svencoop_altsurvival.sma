@@ -2281,6 +2281,88 @@ bool:GetReviveBeaconPosition(iClient, Float:fOut[3])
 		return true;
 	}
 
+	if(GetAlivePlayerFallbackPosition(iClient, fOut))
+		return true;
+
+	return false;
+}
+
+/**
+ * Last resort for GetReviveBeaconPosition(): place the beacon next to a living player,
+ * starting with the one closest to where the dead player died.
+ * If no clear spot is found next to anyone, the beacon goes right on the closest grounded player
+ * (it's SOLID_NOT, and the revived player gets unstuck anyway).
+ *
+ * @param iClient Dead player index
+ * @param fOut Output position
+ *
+ * @return bool True if anyone is alive to put the beacon next to
+ */
+bool:GetAlivePlayerFallbackPosition(iClient, Float:fOut[3])
+{
+	new rgPlayers[MAX_PLAYERS], iPlayerCount;
+	get_players_ex(rgPlayers, iPlayerCount, GetPlayers_ExcludeDead | GetPlayers_ExcludeHLTV);
+
+	if(iPlayerCount == 0)
+		return false;
+
+	// order living players by distance to the death spot (tiny list, a selection sort is fine)
+	new Float:rgDistances[MAX_PLAYERS];
+	new Float:fOrigin[3];
+	for(new i = 0; i < iPlayerCount; i++)
+	{
+		pev(rgPlayers[i], pev_origin, fOrigin);
+		rgDistances[i] = get_distance_f(fOrigin, g_fDeathOrigin[iClient]);
+	}
+
+	for(new i = 0; i < iPlayerCount - 1; i++)
+	{
+		new iBest = i;
+		for(new j = i + 1; j < iPlayerCount; j++)
+		{
+			if(rgDistances[j] < rgDistances[iBest])
+				iBest = j;
+		}
+
+		if(iBest != i)
+		{
+			new iTempPlayer = rgPlayers[i];
+			rgPlayers[i] = rgPlayers[iBest];
+			rgPlayers[iBest] = iTempPlayer;
+
+			new Float:fTempDistance = rgDistances[i];
+			rgDistances[i] = rgDistances[iBest];
+			rgDistances[iBest] = fTempDistance;
+		}
+	}
+
+	new iFirstGrounded = 0;
+	for(new i = 0; i < iPlayerCount; i++)
+	{
+		new iAlive = rgPlayers[i];
+		if(iAlive == iClient || !(pev(iAlive, pev_flags) & FL_ONGROUND))
+			continue;
+
+		if(!iFirstGrounded)
+			iFirstGrounded = iAlive;
+
+		pev(iAlive, pev_origin, fOrigin);
+
+		// the living player blocks their own spot, so this ends up searching the spots around them
+		if(FindClearSpotNear(fOrigin, fOut, iClient))
+		{
+			server_print("[BEACON] %s::GetAlivePlayerFallbackPosition() - Client %d using spot next to %N", __BINARY__, iClient, iAlive);
+			return true;
+		}
+	}
+
+	if(iFirstGrounded)
+	{
+		pev(iFirstGrounded, pev_origin, fOut);
+		server_print("[BEACON] %s::GetAlivePlayerFallbackPosition() - Client %d using %N's exact position", __BINARY__, iClient, iFirstGrounded);
+		return true;
+	}
+
 	return false;
 }
 
