@@ -2117,30 +2117,26 @@ public HamForward_BeaconEndRevive_Pre(iEnt, Float:fTimeUntilRevive)
 
 	g_bRevivingFromBeacon[iClient] = true;
 	RevivePlayerNow(iClient);
-	TeleportToBeaconRevivePos(iClient);
-
-	// the revive may finish placing the player on a later frame, so move them again
-	RequestFrame("FrameNext_BeaconRevive_After", get_user_userid(iClient));
 
 	return HAM_SUPERCEDE;
 }
 
-public FrameNext_BeaconRevive_After(iUserId)
-{
-	new iClient = find_player_ex(FindPlayer_MatchUserId, iUserId);
-	if(!iClient || !is_user_alive(iClient))
-		return;
+// public FrameNext_BeaconRevive_After(iUserId)
+// {
+// 	new iClient = find_player_ex(FindPlayer_MatchUserId, iUserId);
+// 	if(!iClient || !is_user_alive(iClient))
+// 		return;
 
-	TeleportToBeaconRevivePos(iClient);
-	g_bRevivingFromBeacon[iClient] = false;
+// 	TeleportToBeaconRevivePos(iClient);
+// 	g_bRevivingFromBeacon[iClient] = false;
 
-	if(task_exists(TASKID_UNSTUCK+iClient))
-		remove_task(TASKID_UNSTUCK+iClient);
-	set_task(0.5, "Task_UnstuckPlayer", TASKID_UNSTUCK+iClient);
-}
+// 	if(task_exists(TASKID_UNSTUCK+iClient))
+// 		remove_task(TASKID_UNSTUCK+iClient);
+// 	set_task(0.5, "Task_UnstuckPlayer", TASKID_UNSTUCK+iClient);
+// }
 
 /**
- * Brings a dead player back to life, trying the gentlest method first.
+ * Brings a dead player back to life.
  *
  * @param iClient Player index
  *
@@ -2149,33 +2145,16 @@ public FrameNext_BeaconRevive_After(iUserId)
 RevivePlayerNow(iClient)
 {
 	// same path a medkit uses on a player body
+	engfunc(EngFunc_SetOrigin, iClient, g_fBeaconRevivePos[iClient]);
+	set_pev(iClient, pev_velocity, {0.0, 0.0, 0.0});
 	ExecuteHamB(Ham_SC_EndRevive, iClient, 0.0);
+
 	if(is_user_alive(iClient))
 	{
 		if(g_iPluginFlags & AMX_FLAG_DEBUG)
 			server_print("[DEBUG] %s::RevivePlayerNow() - Client %d revived with EndRevive", __BINARY__, iClient);
 		return;
 	}
-
-	ExecuteHamB(Ham_SC_Revive, iClient);
-	if(is_user_alive(iClient))
-	{
-		if(g_iPluginFlags & AMX_FLAG_DEBUG)
-			server_print("[DEBUG] %s::RevivePlayerNow() - Client %d revived with Revive", __BINARY__, iClient);
-		return;
-	}
-
-	// last resort, a normal spawn. We teleport them to the beacon spot afterwards anyway
-	ExecuteHamB(Ham_Spawn, iClient);
-
-	if(g_iPluginFlags & AMX_FLAG_DEBUG)
-		server_print("[DEBUG] %s::RevivePlayerNow() - Client %d respawned with Spawn, alive: %d", __BINARY__, iClient, is_user_alive(iClient));
-}
-
-TeleportToBeaconRevivePos(iClient)
-{
-	engfunc(EngFunc_SetOrigin, iClient, g_fBeaconRevivePos[iClient]);
-	set_pev(iClient, pev_velocity, {0.0, 0.0, 0.0});
 }
 
 /**
