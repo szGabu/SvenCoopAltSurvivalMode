@@ -1391,6 +1391,14 @@ public HamForward_PlayerEndRevive_Post(iClient)
 	if(IsValidUserIndex(iClient))
 		ResetSafePositions(iClient);
 
+	if(bFromBeacon)
+	{
+		// the beacon spot was already checked as safe, so it becomes the first entry of the fresh history.
+		// if they die again before a new sample is taken, their next beacon goes back there
+		PushSafePosition(iClient, g_fBeaconRevivePos[iClient]);
+		g_bRevivingFromBeacon[iClient] = false;
+	}
+
 	new iDeadPlayers = get_playersnum_ex(GetPlayers_ExcludeAlive);
 
 	if(iDeadPlayers == 0)
