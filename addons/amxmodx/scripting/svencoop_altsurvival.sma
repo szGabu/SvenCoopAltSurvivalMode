@@ -1397,6 +1397,26 @@ public HamForward_PlayerEndRevive_Post(iClient)
 		// if they die again before a new sample is taken, their next beacon goes back there
 		PushSafePosition(iClient, g_fBeaconRevivePos[iClient]);
 		g_bRevivingFromBeacon[iClient] = false;
+
+		// if the body still exists the game revives the player on it (e.g. at the bottom of the pit),
+		// so move them to the medic next to the beacon, or to the beacon spot if no medic is around
+		new Float:fDestination[3];
+		new iMedic = FindReviverNear(iClient, g_fBeaconRevivePos[iClient]);
+		if(iMedic)
+			pev(iMedic, pev_origin, fDestination);
+		else
+		{
+			fDestination[0] = g_fBeaconRevivePos[iClient][0];
+			fDestination[1] = g_fBeaconRevivePos[iClient][1];
+			fDestination[2] = g_fBeaconRevivePos[iClient][2];
+		}
+
+		engfunc(EngFunc_SetOrigin, iClient, fDestination);
+		set_pev(iClient, pev_velocity, {0.0, 0.0, 0.0});
+
+		if(task_exists(TASKID_UNSTUCK+iClient))
+			remove_task(TASKID_UNSTUCK+iClient);
+		set_task(0.5, "Task_UnstuckPlayer", TASKID_UNSTUCK+iClient);
 	}
 
 	new iDeadPlayers = get_playersnum_ex(GetPlayers_ExcludeAlive);
@@ -1408,34 +1428,53 @@ public HamForward_PlayerEndRevive_Post(iClient)
 	{
 		if(pev_valid(iClient) && !task_exists(TASKID_SPAWNPROTECT+iClient))
 		{
-			new Float:fPlayerOrigin[3];
-			new iOther = -1;
-			pev(iClient, pev_origin, fPlayerOrigin);
-
-			// revived through a beacon: they go to the beacon spot, not onto the nearby medic.
-			// otherwise this loop would move them onto whoever is holding a medkit next to the beacon
-			while(!bFromBeacon && (iOther = find_ent_in_sphere(iOther, fPlayerOrigin, 150.0)))
+			// beacon revives were already moved above
+			if(!bFromBeacon)
 			{
-				if(iOther == 0 
-				|| iOther > MaxClients 
-				|| !g_bIsValidReviveBeacon[iOther]
-				|| pev(iOther, pev_deadflag) & DEAD_DYING
-				|| pev(iOther, pev_deadflag) & DEAD_DEAD
-				|| iOther == iClient
-				|| !pev_valid(iClient))
-					continue;
+				new Float:fPlayerOrigin[3];
+				pev(iClient, pev_origin, fPlayerOrigin);
 
-				new Float:fOtherOrigin[3];
-				pev(iOther, pev_origin, fOtherOrigin);
-				set_pev(iClient, pev_origin, fOtherOrigin);
-				set_task(0.5, "Task_UnstuckPlayer", TASKID_UNSTUCK+iClient);
-				break;
+				new iMedic = FindReviverNear(iClient, fPlayerOrigin);
+				if(iMedic)
+				{
+					new Float:fOtherOrigin[3];
+					pev(iMedic, pev_origin, fOtherOrigin);
+					set_pev(iClient, pev_origin, fOtherOrigin);
+					set_task(0.5, "Task_UnstuckPlayer", TASKID_UNSTUCK+iClient);
+				}
 			}
 			SpawnProtectEnable(iClient);
 		}
 	}
 
 	return HAM_IGNORED;
+}
+
+/**
+ * Finds a living player holding a medkit ready to revive within 150 units of a point.
+ *
+ * @param iClient Revived player, ignored in the search
+ * @param fOrigin Point to search around
+ *
+ * @return int Player index, 0 if none
+ */
+FindReviverNear(iClient, const Float:fOrigin[3])
+{
+	new iOther = -1;
+	while((iOther = find_ent_in_sphere(iOther, fOrigin, 150.0)))
+	{
+		if(iOther == 0 
+		|| iOther > MaxClients 
+		|| !g_bIsValidReviveBeacon[iOther]
+		|| pev(iOther, pev_deadflag) & DEAD_DYING
+		|| pev(iOther, pev_deadflag) & DEAD_DEAD
+		|| iOther == iClient)
+			continue;
+
+		return iOther;
+	}
+
+	return 0;
 }
 
 /**
