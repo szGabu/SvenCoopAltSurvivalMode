@@ -1424,28 +1424,29 @@ public HamForward_PlayerEndRevive_Post(iClient)
 	if(iDeadPlayers == 0)
 		g_bWaveIncoming = false;
 
-	if(g_fSpawnProtectTime > 0.0)
+	// revivers always get the revived player next to them, spawn protection or not.
+	// beacon revives were already moved above
+	if(!bFromBeacon && IsValidUserIndex(iClient) && pev_valid(iClient))
 	{
-		if(pev_valid(iClient) && !task_exists(TASKID_SPAWNPROTECT+iClient))
-		{
-			// beacon revives were already moved above
-			if(!bFromBeacon)
-			{
-				new Float:fPlayerOrigin[3];
-				pev(iClient, pev_origin, fPlayerOrigin);
+		new Float:fPlayerOrigin[3];
+		pev(iClient, pev_origin, fPlayerOrigin);
 
-				new iMedic = FindReviverNear(iClient, fPlayerOrigin);
-				if(iMedic)
-				{
-					new Float:fOtherOrigin[3];
-					pev(iMedic, pev_origin, fOtherOrigin);
-					set_pev(iClient, pev_origin, fOtherOrigin);
-					set_task(0.5, "Task_UnstuckPlayer", TASKID_UNSTUCK+iClient);
-				}
-			}
-			SpawnProtectEnable(iClient);
+		new iMedic = FindReviverNear(iClient, fPlayerOrigin);
+		if(iMedic)
+		{
+			new Float:fOtherOrigin[3];
+			pev(iMedic, pev_origin, fOtherOrigin);
+			engfunc(EngFunc_SetOrigin, iClient, fOtherOrigin);
+			set_pev(iClient, pev_velocity, {0.0, 0.0, 0.0});
+
+			if(task_exists(TASKID_UNSTUCK+iClient))
+				remove_task(TASKID_UNSTUCK+iClient);
+			set_task(0.5, "Task_UnstuckPlayer", TASKID_UNSTUCK+iClient);
 		}
 	}
+
+	if(g_fSpawnProtectTime > 0.0 && pev_valid(iClient) && !task_exists(TASKID_SPAWNPROTECT+iClient))
+		SpawnProtectEnable(iClient);
 
 	return HAM_IGNORED;
 }
